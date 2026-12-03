@@ -212,8 +212,8 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 	manual := req.Manual == 1
 	pageSize := paging.Size
 
-	// Try to resolve a direct scene reference first (our own or porndb://scene).
-	// A source reporting not-found falls through to title search.
+	// Try to resolve a direct scene reference first. Only this provider's own
+	// GUIDs are resolved directly; external hints fall through to title search.
 	mc, ok, err := s.matchByGuid(ctx, req.Guid, paging)
 	if err != nil {
 		return empty, err
@@ -486,43 +486,29 @@ func (s *Service) Images(ctx context.Context, ratingKey string) (plex.MediaConta
 	}, true, nil
 }
 
-// extractSceneID resolves a match guid hint to a source scene id, if possible.
+// extractSceneID resolves a match guid hint to a source scene id. Only this
+// provider's own GUIDs are accepted; external GUIDs (imdb://, porndb://, a bare
+// id, etc.) are treated as search hints rather than direct scene identifiers.
 func (s *Service) extractSceneID(guid string) (string, bool) {
 	guid = strings.TrimSpace(guid)
 	if guid == "" {
 		return "", false
 	}
 	scheme, rest, ok := strings.Cut(guid, "://")
-	if !ok {
-		// bare id
-
-		return guid, true
-	}
-	scheme = strings.ToLower(scheme)
-	rest = strings.TrimPrefix(rest, "/")
-	switch {
-	case scheme == strings.ToLower(s.identifier):
-		// tv.plex.agents.custom...://movie/{ratingKey}
-		if _, id, ok := strings.Cut(rest, "/"); ok {
-			return id, true
-		}
-
-		return rest, true
-	case scheme == "porndb":
-		// porndb://scene/{id} or porndb://{id}. Other namespaces (notably
-		// porndb://external/{external_id}) are informational only and are not
-		// PornDB scene identifiers.
-		if id, ok := strings.CutPrefix(rest, "scene/"); ok {
-			return id, id != ""
-		}
-		if rest == "" || strings.Contains(rest, "/") {
-			return "", false
-		}
-
-		return rest, true
+	if !ok || !strings.EqualFold(scheme, s.identifier) {
+		return "", false
 	}
 
-	return "", false
+	// Own GUIDs are {identifier}://movie/{ratingKey}.
+	kind, id, ok := strings.Cut(strings.TrimPrefix(rest, "/"), "/")
+	if !ok || !strings.EqualFold(kind, plex.TypeMovie) || id == "" {
+		return "", false
+	}
+	if strings.Contains(id, "/") {
+		return "", false
+	}
+
+	return id, true
 }
 
 // titleFromFilename derives a search title from a media file path.

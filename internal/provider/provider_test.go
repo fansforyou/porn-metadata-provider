@@ -450,6 +450,28 @@ var _ = Describe("Match", func() {
 		})
 	})
 
+	Context("with a foreign guid", func() {
+		var src *fakeSource
+
+		BeforeEach(func() {
+			src = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "found", Title: "T"}}}
+			source = src
+		})
+
+		It("treats it as a search hint instead of a direct scene id", func() {
+			mc, err := svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Title: "x", Guid: "porndb://scene/other-provider-id"},
+				plex.Paging{},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.gotID).To(BeEmpty())
+			Expect(src.queries).To(HaveLen(1))
+			Expect(src.queries[0].Guid).To(Equal("porndb://scene/other-provider-id"))
+			Expect(mc.Metadata[0].RatingKey).To(Equal("found"))
+		})
+	})
+
 	Context("with a filename", func() {
 		var src *fakeSource
 
@@ -568,19 +590,29 @@ var _ = Describe("extractSceneID", func() {
 		svc = newTestService(&fakeSource{})
 	})
 
-	It("extracts the id from its own scheme", func() {
+	It("extracts the id from its own movie scheme", func() {
 		id, ok := svc.extractSceneID(testIdentifier + "://movie/abc-123")
 		Expect(ok).To(BeTrue())
 		Expect(id).To(Equal("abc-123"))
 	})
 
-	It("extracts the id from the porndb scheme", func() {
-		id, ok := svc.extractSceneID("porndb://scene/uuid-here")
+	It("matches the scheme case-insensitively", func() {
+		id, ok := svc.extractSceneID(strings.ToUpper(testIdentifier) + "://movie/abc-123")
 		Expect(ok).To(BeTrue())
-		Expect(id).To(Equal("uuid-here"))
+		Expect(id).To(Equal("abc-123"))
 	})
 
-	It("does not treat the external namespace as a scene id", func() {
+	It("rejects bare ids", func() {
+		_, ok := svc.extractSceneID("abc-123")
+		Expect(ok).To(BeFalse())
+	})
+
+	It("rejects the porndb namespace", func() {
+		_, ok := svc.extractSceneID("porndb://scene/uuid-here")
+		Expect(ok).To(BeFalse())
+	})
+
+	It("rejects the external namespace", func() {
 		_, ok := svc.extractSceneID("porndb://external/30668")
 		Expect(ok).To(BeFalse())
 	})
@@ -589,6 +621,17 @@ var _ = Describe("extractSceneID", func() {
 		_, ok := svc.extractSceneID("imdb://tt123")
 		Expect(ok).To(BeFalse())
 	})
+
+	DescribeTable("rejects malformed own GUIDs",
+		func(guid string) {
+			_, ok := svc.extractSceneID(guid)
+			Expect(ok).To(BeFalse())
+		},
+		Entry("missing type", testIdentifier+"://abc-123"),
+		Entry("empty id", testIdentifier+"://movie/"),
+		Entry("non-movie type", testIdentifier+"://show/abc-123"),
+		Entry("nested id", testIdentifier+"://movie/abc/123"),
+	)
 })
 
 var _ = Describe("ProviderIdentifier", func() {
