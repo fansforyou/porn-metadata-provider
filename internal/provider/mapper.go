@@ -116,12 +116,11 @@ func applyDirectors(md *plex.Metadata, directors []scene.Person) {
 }
 
 // sceneGuids builds the Plex "Guid" external-identifier array. Our own scheme
-// is included so consumers can round-trip back to this provider.
+// is included so consumers can round-trip back to this provider. Only
+// provider-scoped GUIDs are emitted for the scene itself; the external GUID is
+// an informational cross-provider hint.
 func sceneGuids(sc scene.Scene, identifier, ratingKey string) []plex.Guid {
 	guids := []plex.Guid{{ID: SceneGuid(identifier, ratingKey)}}
-	if sc.GUID != "" {
-		guids = append(guids, plex.Guid{ID: "porndb://scene/" + sc.GUID})
-	}
 	if sc.ExternalGUID != nil {
 		guids = append(guids, plex.Guid{ID: *sc.ExternalGUID})
 	}

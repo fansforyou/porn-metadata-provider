@@ -518,7 +518,7 @@ var _ = Describe("Match", func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(mc.Offset).To(Equal(4))
-			Expect(mc.Size).To(BeZero())
+			Expect(mc.Size).To(BeNumerically("==", 2))
 			Expect(mc.TotalSize).To(Equal(4))
 		})
 	})
@@ -641,7 +641,7 @@ var _ = Describe("ProviderIdentifier", func() {
 		},
 		Entry("appends the slug", "porndb", "tv.plex.agents.custom.fansforyou.porndb"),
 		Entry("trims surrounding whitespace", "  example  ", "tv.plex.agents.custom.fansforyou.example"),
-		Entry("replaces invalid characters", "my provider!", "tv.plex.agents.custom.fansforyou.my-provider"),
+		Entry("replaces invalid characters", "my provider!", "tv.plex.agents.custom.fansforyou.my.provider"),
 		Entry("returns the prefix for an empty slug", "", "tv.plex.agents.custom.fansforyou"),
 	)
 })

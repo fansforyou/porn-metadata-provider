@@ -15,7 +15,7 @@ Each provider is mounted under its source name, so the PornDB provider lives at
 would omit it.
 
 - `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match` features)
-- `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title/filename, optional year, external guid; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`
+- `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`
 - `GET /porndb/library/metadata/{ratingKey}` — full movie metadata for a PornDB scene (ratingKey = PornDB scene UUID)
 - `GET /porndb/library/metadata/{ratingKey}/images` — all image assets
 - `GET /porndb/library/metadata/{ratingKey}/children` and `/grandchildren` — empty paged responses (movies have no children)
@@ -43,6 +43,7 @@ PornDB scene → Plex movie:
 | `directors[].name` | `Director` |
 | `external_id` | `Guid` (`porndb://external/...`) |
 | — | `isAdult: true` |
+| — | `contentRating: XXX` |
 
 ## Plex metadata provider
 

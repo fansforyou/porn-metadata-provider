@@ -255,11 +255,11 @@ func logCompletedRequest(logger *slog.Logger, r *http.Request, status int) {
 	if status == 0 {
 		status = http.StatusOK
 	}
+	// Note: not-found responses are intentionally debug-level. Plex reports
+	// "no matches" to the user, so a warning here is just noise.
 	switch {
 	case status >= http.StatusInternalServerError:
 		logger.Error("request failed", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
-	case status == http.StatusNotFound:
-		logger.Warn("request not found", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
 	default:
 		logger.Debug("request completed", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
 	}
