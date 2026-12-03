@@ -10,8 +10,9 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
 
-// MetadataKeyPrefix is the path prefix for metadata retrieval keys.
-const MetadataKeyPrefix = "/library/metadata"
+// MetadataKeyPrefix is the path prefix for metadata retrieval keys. It is the
+// same path the metadata feature is mounted at.
+const MetadataKeyPrefix = MetadataFeaturePath
 
 // SceneRatingKey returns a sanitized Plex ratingKey for a scene.
 //
@@ -63,7 +64,8 @@ func SceneToPlexMetadata(sc scene.Scene, identifier string) plex.Metadata {
 		Thumb: urlValue(sc.PosterURL),
 		Art:   urlValue(sc.BackgroundURL),
 
-		IsAdult: true,
+		IsAdult:       true,
+		ContentRating: plex.ContentRatingAdult,
 
 		Image: sceneImages(sc, title),
 	}

@@ -130,7 +130,9 @@ To regenerate after an upstream spec change:
 2. `make generate` regenerates the `ogen` client from that fixed file.
 
 `make regenerate` runs both steps together. Generated code lives in
-`internal/provider/porndb` (`oas_*_gen.go`) and is committed.
+`internal/provider/porndb` (`oas_*_gen.go`) and is committed. Run
+`make verify-generated` to check that the committed code still matches the
+repaired spec.
 
 ### Architecture
 

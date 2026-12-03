@@ -30,6 +30,9 @@ const (
 	FeatureCollection = "collection"
 )
 
+// ContentRatingAdult is the Plex content rating used for adult titles.
+const ContentRatingAdult = "XXX"
+
 // MediaProvider is the root object describing a metadata provider.
 type MediaProvider struct {
 	Identifier string         `json:"identifier"`

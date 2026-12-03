@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -13,19 +14,35 @@ import (
 // ProviderIdentifierPrefix is the Plex provider namespace for this project.
 const ProviderIdentifierPrefix = "tv.plex.agents.custom.fansforyou"
 
+var providerSlugInvalid = regexp.MustCompile(`[^a-zA-Z0-9.-]+`)
+
 // ProviderIdentifier builds a Plex provider identifier from a provider slug,
-// e.g. "porndb" -> "tv.plex.agents.custom.fansforyou.porndb". slug should
-// contain only ASCII letters, digits and dots so the result matches the Plex
-// provider-id format.
+// e.g. "porndb" -> "tv.plex.agents.custom.fansforyou.porndb". Characters that
+// are not valid in a Plex provider id are replaced with dashes so the result
+// always matches the provider-id format.
 func ProviderIdentifier(slug string) string {
-	return ProviderIdentifierPrefix + "." + strings.TrimSpace(slug)
+	slug = strings.Trim(providerSlugInvalid.ReplaceAllString(strings.TrimSpace(slug), "-"), ".-")
+	if slug == "" {
+		return ProviderIdentifierPrefix
+	}
+
+	return ProviderIdentifierPrefix + "." + slug
 }
 
-// ProviderVersion is the provider version string.
-const ProviderVersion = "1.0.0"
+// ProviderVersion is the provider version string. Release builds override it
+// with -ldflags -X.
+var ProviderVersion = "1.0.0"
 
 // DefaultPageSize matches the Plex default page size.
 const DefaultPageSize = 20
+
+// Paging limits keep upstream searches bounded.
+const (
+	// MaxPageSize caps the number of results requested per page.
+	MaxPageSize = 100
+	// MaxPageStart caps the requested page offset.
+	MaxPageStart = 1000
+)
 
 // Feature paths.
 const (
@@ -90,10 +107,22 @@ func normalizeBasePath(p string) string {
 // title are taken from the source (both must be non-empty), and the provider
 // is mounted at "/<source name>" by default (override with WithBasePath).
 func NewService(source SceneSource, opts ...Option) *Service {
+	if source == nil {
+		panic("provider: NewService called with a nil source")
+	}
+	identifier := strings.TrimSpace(source.Identifier())
+	title := strings.TrimSpace(source.Title())
+	if identifier == "" {
+		panic("provider: source identifier is empty")
+	}
+	if title == "" {
+		panic("provider: source title is empty")
+	}
+
 	s := &Service{
 		source:     source,
-		identifier: source.Identifier(),
-		title:      source.Title(),
+		identifier: identifier,
+		title:      title,
 		version:    ProviderVersion,
 		pageSize:   DefaultPageSize,
 		basePath:   normalizeBasePath(source.Name()),
@@ -158,6 +187,7 @@ type MatchRequestHints struct {
 // MediaContainer. Results are ordered best-first; when manual is false only
 // the single best match is returned. Paging is applied.
 func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.Paging) (plex.MediaContainer, error) {
+	paging = normalizePaging(paging, s.pageSizeOrDefault())
 	empty := s.container(nil, 0, paging)
 
 	s.logger.Debug("plex match request",
@@ -180,11 +210,15 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 	}
 
 	manual := req.Manual == 1
-	pageSize := pagingSize(paging.Size, s.pageSize)
+	pageSize := paging.Size
 
-	// Try to resolve a direct reference first (external guid or our own).
+	// Try to resolve a direct scene reference first (our own or porndb://scene).
 	// A source reporting not-found falls through to title search.
-	if mc, ok := s.matchByGuid(ctx, req.Guid, paging, manual); ok {
+	mc, ok, err := s.matchByGuid(ctx, req.Guid, paging)
+	if err != nil {
+		return empty, err
+	}
+	if ok {
 		return mc, nil
 	}
 
@@ -199,7 +233,13 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 	limit := matchLimit(manual, pageSize+paging.Start, s.pageSize)
 	s.logger.Debug("plex match searching", "query", query, "year", year, "limit", limit)
 
-	result, found, err := s.searchWithFallback(ctx, query, year, limit)
+	result, found, err := s.searchWithFallback(ctx, scene.SearchQuery{
+		Title:    query,
+		Year:     year,
+		Filename: req.Filename,
+		Guid:     req.Guid,
+		Limit:    limit,
+	})
 	if err != nil {
 		// A source error is not the same as "no match"; surface it.
 		s.logger.Debug("plex match search failed", "query", query, "year", year, "err", err)
@@ -233,29 +273,41 @@ func sceneTitles(scenes []scene.Scene) []string {
 }
 
 // matchByGuid resolves a match-request guid hint to a single scene.
-func (s *Service) matchByGuid(ctx context.Context, guid string, paging plex.Paging, manual bool) (plex.MediaContainer, bool) {
+func (s *Service) matchByGuid(ctx context.Context, guid string, paging plex.Paging) (plex.MediaContainer, bool, error) {
 	id, ok := s.extractSceneID(guid)
 	if !ok {
-		return plex.MediaContainer{}, false
+		return plex.MediaContainer{}, false, nil
 	}
 
 	s.logger.Debug("plex match resolving guid", "guid", guid, "id", id)
 	sc, found, err := s.source.GetSceneByID(ctx, id)
-	if err != nil || !found || sc.GUID == "" {
-		s.logger.Debug("plex match guid not resolved", "id", id, "found", found, "err", err)
+	if err != nil {
+		s.logger.Debug("plex match guid lookup failed", "id", id, "err", err)
 
-		return plex.MediaContainer{}, false
+		return plex.MediaContainer{}, false, err
+	}
+	if !found || sc.GUID == "" {
+		s.logger.Debug("plex match guid not resolved", "id", id, "found", found)
+
+		return plex.MediaContainer{}, false, nil
 	}
 
 	s.logger.Debug("plex match resolved by guid", "id", id, "rating_key", sc.GUID, "title", sc.Title)
 
-	return s.page([]scene.Scene{sc}, 1, paging, manual), true
+	// A direct hit is a single result; ignore any page offset.
+	paging.Start = 0
+
+	return s.page([]scene.Scene{sc}, 1, paging), true, nil
 }
 
 // matchPage builds the match MediaContainer, honoring manual vs best-only.
 func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.Paging) plex.MediaContainer {
 	if !manual {
-		return s.page(result.Scenes[:1], 1, paging, manual)
+		// Automatic matches return only the best result, regardless of the
+		// requested page offset.
+		paging.Start = 0
+
+		return s.page(result.Scenes[:1], 1, paging)
 	}
 
 	total := len(result.Scenes)
@@ -263,7 +315,7 @@ func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.
 		total = result.Total
 	}
 
-	return s.page(result.Scenes, total, paging, manual)
+	return s.page(result.Scenes, total, paging)
 }
 
 func validScenes(scenes []scene.Scene) []scene.Scene {
@@ -278,12 +330,31 @@ func validScenes(scenes []scene.Scene) []scene.Scene {
 	return out
 }
 
-func pagingSize(size, def int) int {
-	if size <= 0 {
-		return def
+// normalizePaging clamps paging values to supported bounds. A non-positive
+// size falls back to defaultSize (itself capped at MaxPageSize).
+func normalizePaging(p plex.Paging, defaultSize int) plex.Paging {
+	if defaultSize <= 0 {
+		defaultSize = DefaultPageSize
+	}
+	if defaultSize > MaxPageSize {
+		defaultSize = MaxPageSize
 	}
 
-	return size
+	if p.Start < 0 {
+		p.Start = 0
+	}
+	if p.Start > MaxPageStart {
+		p.Start = MaxPageStart
+	}
+
+	if p.Size <= 0 {
+		p.Size = defaultSize
+	}
+	if p.Size > MaxPageSize {
+		p.Size = MaxPageSize
+	}
+
+	return p
 }
 
 func matchQuery(req plex.MatchRequest) string {
@@ -307,8 +378,7 @@ func matchLimit(manual bool, pageWindow, pageSize int) int {
 	return pageWindow
 }
 
-func (s *Service) searchWithFallback(ctx context.Context, query string, year, limit int) (scene.SearchResult, bool, error) {
-	q := scene.SearchQuery{Title: query, Year: year, Limit: limit}
+func (s *Service) searchWithFallback(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
 	res, found, err := s.source.SearchScenes(ctx, q)
 	if err != nil {
 		return scene.SearchResult{}, false, err
@@ -317,8 +387,8 @@ func (s *Service) searchWithFallback(ctx context.Context, query string, year, li
 		return res, true, nil
 	}
 	// Retry without a year restriction, which can over-constrain PornDB.
-	if year > 0 {
-		s.logger.Debug("plex match retrying without year", "query", query, "year", year)
+	if q.Year > 0 {
+		s.logger.Debug("plex match retrying without year", "query", q.Title, "year", q.Year)
 		q.Year = 0
 
 		return s.source.SearchScenes(ctx, q)
@@ -327,21 +397,16 @@ func (s *Service) searchWithFallback(ctx context.Context, query string, year, li
 	return scene.SearchResult{}, false, nil
 }
 
-func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, _ bool) plex.MediaContainer {
-	pageSize := paging.Size
-	if pageSize <= 0 {
-		pageSize = s.pageSize
-	}
+func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging) plex.MediaContainer {
+	paging = normalizePaging(paging, s.pageSizeOrDefault())
 	start := paging.Start
-	if start < 0 {
-		start = 0
-	}
-	end := start + pageSize
 	if start > len(scenes) {
 		start = len(scenes)
 	}
-	if end > len(scenes) {
-		end = len(scenes)
+
+	end := len(scenes)
+	if paging.Size < len(scenes)-start {
+		end = start + paging.Size
 	}
 	window := scenes[start:end]
 
@@ -444,9 +509,14 @@ func (s *Service) extractSceneID(guid string) (string, bool) {
 
 		return rest, true
 	case scheme == "porndb":
-		// porndb://scene/{id} or porndb://{id}
-		if _, id, ok := strings.Cut(rest, "/"); ok {
-			return id, true
+		// porndb://scene/{id} or porndb://{id}. Other namespaces (notably
+		// porndb://external/{external_id}) are informational only and are not
+		// PornDB scene identifiers.
+		if id, ok := strings.CutPrefix(rest, "scene/"); ok {
+			return id, id != ""
+		}
+		if rest == "" || strings.Contains(rest, "/") {
+			return "", false
 		}
 
 		return rest, true
@@ -476,15 +546,13 @@ func titleFromFilename(name string) string {
 
 // ParsePaging extracts Plex paging parameters. It accepts both header-style
 // values and pre-parsed ints. start is 1-based on the wire and normalized to a
-// 0-based offset; a wire value of 0 is also treated as offset 0.
+// 0-based offset; a wire value of 0 is also treated as offset 0. Values are
+// clamped to keep upstream queries bounded.
 func ParsePaging(startRaw, sizeRaw string, defaultSize int) plex.Paging {
 	p := plex.Paging{Start: 0, Size: defaultSize}
 	if startRaw != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(startRaw)); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(startRaw)); err == nil && n > 0 {
 			p.Start = n - 1
-			if p.Start < 0 {
-				p.Start = 0
-			}
 		}
 	}
 	if sizeRaw != "" {
@@ -492,9 +560,6 @@ func ParsePaging(startRaw, sizeRaw string, defaultSize int) plex.Paging {
 			p.Size = n
 		}
 	}
-	if p.Size <= 0 {
-		p.Size = defaultSize
-	}
 
-	return p
+	return normalizePaging(p, defaultSize)
 }

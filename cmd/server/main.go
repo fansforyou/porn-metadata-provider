@@ -69,32 +69,51 @@ func main() {
 		Addr:              ":" + port,
 		Handler:           handler,
 		ReadHeaderTimeout: 15 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
+	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("Plex metadata providers listening", "addr", "0.0.0.0:"+port)
-		for _, svc := range services {
-			logger.Info("provider",
-				"title", svc.Title(),
-				"identifier", svc.Identifier(),
-				"base_path", svc.BasePath(),
-			)
-			logger.Info("match endpoint", "endpoint", "http://0.0.0.0:"+port+svc.FeaturePath(provider.MatchFeaturePath))
-		}
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("server error", "err", err)
-			os.Exit(1)
+		logProviderEndpoints(services, port, logger)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
 		}
 	}()
 
 	// Graceful shutdown.
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	<-stop
-	logger.Info("shutting down")
+
+	select {
+	case err := <-errCh:
+		logger.Error("server error", "err", err)
+
+		return
+	case <-stop:
+		logger.Info("shutting down")
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = srv.Shutdown(ctx)
+	if err := srv.Shutdown(ctx); err != nil {
+		logger.Warn("graceful shutdown failed", "err", err)
+	}
+}
+
+// logProviderEndpoints logs where each provider and its match endpoint are
+// served.
+func logProviderEndpoints(services []*provider.Service, port string, logger *slog.Logger) {
+	logger.Info("Plex metadata providers listening", "addr", "0.0.0.0:"+port)
+	for _, svc := range services {
+		logger.Info("provider",
+			"title", svc.Title(),
+			"identifier", svc.Identifier(),
+			"base_path", svc.BasePath(),
+		)
+		logger.Info("match endpoint", "endpoint", "http://0.0.0.0:"+port+svc.FeaturePath(provider.MatchFeaturePath))
+	}
 }
 
 // loadDotenv loads configuration from .env in the working directory. Existing

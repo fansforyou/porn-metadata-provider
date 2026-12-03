@@ -25,6 +25,9 @@
 //     returns `null` for them. They are unused here, so they are made
 //     free-form to accept an object or null.
 //
+// The fixer fails if it detects one of these defects but cannot repair it,
+// rather than silently leaving a broken spec behind.
+//
 // Usage:
 //
 //	go run ./scripts/fixporndbspec <input.json> <output.json>
@@ -32,9 +35,29 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 )
+
+const (
+	ageOperationRef = "#/components/parameters/PerformerSearchRequestAgeOperation"
+	numericIDName   = "NumericID"
+)
+
+type fixer struct {
+	name  string
+	apply func(map[string]any) (bool, error)
+}
+
+var fixers = []fixer{
+	{name: "duplicate age_operation", apply: fixDuplicateAgeOperation},
+	{name: "SceneCardResponse.background", apply: fixSceneCardBackground},
+	{name: "id/_id property collisions", apply: fixIDPropertyCollisions},
+	{name: "nullable format", apply: fixNullableFormat},
+	{name: "SceneResource.links", apply: fixSceneResourceLinks},
+	{name: "SiteResource self-references", apply: fixSiteResourceSelfReferences},
+}
 
 func main() {
 	if len(os.Args) != 3 {
@@ -49,18 +72,27 @@ func main() {
 	var doc map[string]any
 	must(json.Unmarshal(raw, &doc))
 
-	fixDuplicateAgeOperation(doc)
-	fixSceneCardBackground(doc)
-	fixIDPropertyCollisions(doc)
-	fixNullableFormat(doc)
-	fixSceneResourceLinks(doc)
-	fixSiteResourceSelfReferences(doc)
+	must(applyFixers(doc))
 
 	buf, err := json.MarshalIndent(doc, "", "  ")
 	must(err)
 	buf = append(buf, '\n')
 	must(os.WriteFile(out, buf, 0o644))
 	fmt.Printf("wrote %s\n", out)
+}
+
+func applyFixers(doc map[string]any) error {
+	for _, f := range fixers {
+		applied, err := f.apply(doc)
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
+		}
+		if applied {
+			fmt.Printf("fixed %s\n", f.name)
+		}
+	}
+
+	return nil
 }
 
 func must(err error) {
@@ -70,77 +102,182 @@ func must(err error) {
 	}
 }
 
-// fixDuplicateAgeOperation removes a repeated PerformerSearchRequestAgeOperation
-// parameter reference in the GET /performers operation.
-func fixDuplicateAgeOperation(doc map[string]any) {
-	paths, _ := doc["paths"].(map[string]any)
-	performers, _ := paths["/performers"].(map[string]any)
-	get, _ := performers["get"].(map[string]any)
-	if get == nil {
-		return
+// fixDuplicateAgeOperation removes any repeated
+// PerformerSearchRequestAgeOperation parameter reference in the GET
+// /performers operation.
+func fixDuplicateAgeOperation(doc map[string]any) (bool, error) {
+	get, ok := operationObject(doc, "/performers", "get")
+	if !ok {
+		return false, nil
 	}
-	params, _ := get["parameters"].([]any)
-	if len(params) == 0 {
-		return
+	rawParams, ok := get["parameters"]
+	if !ok {
+		return false, nil
 	}
-	const ageOpRef = "#/components/parameters/PerformerSearchRequestAgeOperation"
+	params, ok := rawParams.([]any)
+	if !ok {
+		return false, fmt.Errorf("parameters is %T, want array", rawParams)
+	}
+
+	kept, applied := dedupeAgeOperation(params)
+	if applied {
+		get["parameters"] = kept
+	}
+	if countAgeOperationRefs(kept) > 1 {
+		return applied, errors.New("failed to remove duplicate age_operation parameter")
+	}
+
+	return applied, nil
+}
+
+// operationObject walks doc.paths[path][method] and reports whether it is an
+// object.
+func operationObject(doc map[string]any, path, method string) (map[string]any, bool) {
+	paths, ok := doc["paths"].(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	item, ok := paths[path].(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	op, ok := item[method].(map[string]any)
+
+	return op, ok
+}
+
+// dedupeAgeOperation keeps the first age_operation reference and drops the
+// rest.
+func dedupeAgeOperation(params []any) ([]any, bool) {
 	seen := false
-	kept := params[:0]
+	applied := false
+	kept := make([]any, 0, len(params))
 	for _, p := range params {
-		if m, ok := p.(map[string]any); ok {
-			if ref, _ := m["$ref"].(string); ref == ageOpRef {
-				if seen {
-					continue // drop the duplicate
-				}
-				seen = true
+		if isAgeOperationRef(p) {
+			if seen {
+				applied = true
+
+				continue
 			}
+			seen = true
 		}
 		kept = append(kept, p)
 	}
-	get["parameters"] = kept
+
+	return kept, applied
+}
+
+func isAgeOperationRef(p any) bool {
+	m, ok := p.(map[string]any)
+	if !ok {
+		return false
+	}
+	ref, _ := m["$ref"].(string)
+
+	return ref == ageOperationRef
+}
+
+func countAgeOperationRefs(params []any) int {
+	n := 0
+	for _, p := range params {
+		if isAgeOperationRef(p) {
+			n++
+		}
+	}
+
+	return n
 }
 
 // fixSceneCardBackground rewrites the oneOf-with-null union in
 // SceneCardResponse.background as a plain nullable free-form field.
-func fixSceneCardBackground(doc map[string]any) {
+func fixSceneCardBackground(doc map[string]any) (bool, error) {
 	schemas := componentSchemas(doc)
-	sceneCard, _ := schemas["SceneCardResponse"].(map[string]any)
-	if sceneCard == nil {
-		return
+	sceneCard, ok := schemas["SceneCardResponse"].(map[string]any)
+	if !ok {
+		return false, nil
 	}
-	props, _ := sceneCard["properties"].(map[string]any)
-	if props == nil {
-		return
+	rawProps, ok := sceneCard["properties"]
+	if !ok {
+		return false, nil
 	}
+	props, ok := rawProps.(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("properties is %T, want object", rawProps)
+	}
+	rawBackground, ok := props["background"]
+	if !ok {
+		return false, nil
+	}
+	background, ok := rawBackground.(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("background is %T, want object", rawBackground)
+	}
+	if _, ok := background["oneOf"]; !ok {
+		return false, nil
+	}
+
 	props["background"] = map[string]any{"nullable": true}
+	fixed, _ := props["background"].(map[string]any)
+	if _, still := fixed["oneOf"]; still {
+		return true, errors.New("failed to replace background oneOf")
+	}
+
+	return true, nil
 }
 
 // fixIDPropertyCollisions adds x-ogen-properties so that schemas containing
 // both "id" and "_id" properties generate distinct Go fields.
-func fixIDPropertyCollisions(doc map[string]any) {
-	schemas := componentSchemas(doc)
-	for _, name := range []string{"SceneResource", "PerformerResource", "PerformerSiteResource"} {
-		s, _ := schemas[name].(map[string]any)
-		if s == nil {
+func fixIDPropertyCollisions(doc map[string]any) (bool, error) {
+	applied := false
+	for name, rawSchema := range componentSchemas(doc) {
+		schema, ok := rawSchema.(map[string]any)
+		if !ok {
 			continue
 		}
-		props, _ := s["properties"].(map[string]any)
-		if props == nil {
-			continue
+		changed, err := fixSchemaIDCollision(name, schema)
+		applied = applied || changed
+		if err != nil {
+			return applied, err
 		}
-		if _, ok := props["_id"]; !ok {
-			continue
-		}
-		if _, ok := props["id"]; !ok {
-			continue
-		}
-		xprops, _ := s["x-ogen-properties"].(map[string]any)
-		if xprops == nil {
-			xprops = map[string]any{}
-		}
-		xprops["_id"] = map[string]any{"name": "NumericID"}
-		s["x-ogen-properties"] = xprops
 	}
+
+	return applied, nil
+}
+
+// fixSchemaIDCollision renames the "_id" property of a single schema when it
+// also has an "id" property.
+func fixSchemaIDCollision(name string, schema map[string]any) (bool, error) {
+	rawProps, ok := schema["properties"]
+	if !ok {
+		return false, nil
+	}
+	props, ok := rawProps.(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("%s.properties is %T, want object", name, rawProps)
+	}
+	if _, ok := props["id"]; !ok {
+		return false, nil
+	}
+	if _, ok := props["_id"]; !ok {
+		return false, nil
+	}
+
+	xprops := map[string]any{}
+	if rawXProps, ok := schema["x-ogen-properties"]; ok {
+		xprops, ok = rawXProps.(map[string]any)
+		if !ok {
+			return false, fmt.Errorf("%s.x-ogen-properties is %T, want object", name, rawXProps)
+		}
+	}
+	xprops["_id"] = map[string]any{"name": numericIDName}
+	schema["x-ogen-properties"] = xprops
+
+	got, _ := xprops["_id"].(map[string]any)
+	if got["name"] != numericIDName {
+		return true, fmt.Errorf("%s: failed to rename _id", name)
+	}
+
+	return true, nil
 }
 
 func componentSchemas(doc map[string]any) map[string]any {
@@ -155,14 +292,18 @@ func componentSchemas(doc map[string]any) map[string]any {
 
 // fixNullableFormat rewrites the non-standard `"format": "nullable"` marker
 // to the OpenAPI `"nullable": true` keyword, recursively across the document.
-func fixNullableFormat(doc map[string]any) {
+func fixNullableFormat(doc map[string]any) (bool, error) {
+	applied := false
 	walkMaps(doc, func(m map[string]any) {
 		if m["format"] != "nullable" {
 			return
 		}
 		delete(m, "format")
 		m["nullable"] = true
+		applied = true
 	})
+
+	return applied, nil
 }
 
 // walkMaps calls fn for every object in a decoded JSON value.
@@ -182,28 +323,44 @@ func walkMaps(v any, fn func(map[string]any)) {
 
 // fixSceneResourceLinks makes SceneResource.links free-form: the spec says it
 // is an object, but the API returns an array.
-func fixSceneResourceLinks(doc map[string]any) {
-	makeFreeForm(doc, "SceneResource", "links")
+func fixSceneResourceLinks(doc map[string]any) (bool, error) {
+	return makeFreeForm(doc, "SceneResource", "links")
 }
 
 // fixSiteResourceSelfReferences makes SiteResource.network and parent
 // free-form: they reference SiteResource but the API returns null.
-func fixSiteResourceSelfReferences(doc map[string]any) {
-	makeFreeForm(doc, "SiteResource", "network", "parent")
+func fixSiteResourceSelfReferences(doc map[string]any) (bool, error) {
+	return makeFreeForm(doc, "SiteResource", "network", "parent")
 }
 
 // makeFreeForm replaces the named properties of a schema with an unconstrained
 // nullable value, which ogen decodes as jx.Raw.
-func makeFreeForm(doc map[string]any, schemaName string, properties ...string) {
-	schema, _ := componentSchemas(doc)[schemaName].(map[string]any)
-	if schema == nil {
-		return
+func makeFreeForm(doc map[string]any, schemaName string, properties ...string) (bool, error) {
+	rawSchema, ok := componentSchemas(doc)[schemaName]
+	if !ok {
+		return false, nil
 	}
-	props, _ := schema["properties"].(map[string]any)
-	if props == nil {
-		return
+	schema, ok := rawSchema.(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("%s is %T, want object", schemaName, rawSchema)
 	}
+	rawProps, ok := schema["properties"]
+	if !ok {
+		return false, nil
+	}
+	props, ok := rawProps.(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("%s.properties is %T, want object", schemaName, rawProps)
+	}
+
+	applied := false
 	for _, name := range properties {
+		if _, ok := props[name]; !ok {
+			continue
+		}
 		props[name] = map[string]any{"nullable": true}
+		applied = true
 	}
+
+	return applied, nil
 }

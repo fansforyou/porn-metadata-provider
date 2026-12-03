@@ -169,8 +169,10 @@ var _ = Describe("SceneToPlexMetadata", func() {
 			Expect(md.Director[0].Tag).To(Equal("Some Director"))
 		})
 
-		It("marks the item as adult", func() {
+		It("marks the item as adult with an XXX rating", func() {
 			Expect(md.IsAdult).To(BeTrue())
+			Expect(md.ContentRating).To(Equal(plex.ContentRatingAdult))
+			Expect(md.ContentRating).To(Equal("XXX"))
 		})
 	})
 
@@ -192,6 +194,11 @@ var _ = Describe("SceneToPlexMetadata", func() {
 			Expect(md.Thumb).To(BeEmpty())
 			Expect(md.Art).To(BeEmpty())
 			Expect(md.Image).To(BeEmpty())
+		})
+
+		It("still marks the item as adult with an XXX rating", func() {
+			Expect(md.IsAdult).To(BeTrue())
+			Expect(md.ContentRating).To(Equal("XXX"))
 		})
 
 		It("does not invent external guids", func() {
@@ -346,6 +353,18 @@ var _ = Describe("Match", func() {
 				Expect(mc.Metadata[0].RatingKey).To(Equal("1"))
 				Expect(mc.Identifier).To(Equal(testIdentifier))
 			})
+
+			It("ignores a page offset for the single best match", func() {
+				mc, err := svc.Match(
+					context.Background(),
+					plex.MatchRequest{Type: plex.MetadataTypeMovie, Title: "foo"},
+					plex.Paging{Start: 5, Size: 20},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(mc.Size).To(Equal(1))
+				Expect(mc.Offset).To(BeZero())
+				Expect(mc.Metadata[0].RatingKey).To(Equal("1"))
+			})
 		})
 
 		When("manual is set", func() {
@@ -406,6 +425,29 @@ var _ = Describe("Match", func() {
 			Expect(mc.Size).To(Equal(1))
 			Expect(mc.Metadata[0].Guid).To(Equal(guid))
 		})
+
+		It("ignores a page offset for a direct guid hit", func() {
+			mc, err := svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Guid: guid},
+				plex.Paging{Start: 5, Size: 20},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(Equal(1))
+			Expect(mc.Offset).To(BeZero())
+		})
+
+		When("the lookup fails", func() {
+			BeforeEach(func() {
+				src.idErr = context.DeadlineExceeded
+			})
+
+			It("propagates the error instead of falling back to a search", func() {
+				_, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Guid: guid}, plex.Paging{})
+				Expect(err).To(MatchError(context.DeadlineExceeded))
+				Expect(src.queries).To(BeEmpty())
+			})
+		})
 	})
 
 	Context("with a filename", func() {
@@ -444,6 +486,18 @@ var _ = Describe("Match", func() {
 			Expect(mc.Size).To(Equal(2))
 			Expect(mc.Metadata[0].RatingKey).To(Equal("2"))
 			Expect(mc.Offset).To(Equal(1))
+		})
+
+		It("clamps an out-of-range offset instead of panicking", func() {
+			mc, err := svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Title: "x", Manual: 1},
+				plex.Paging{Start: int(^uint(0) >> 1), Size: 2},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Offset).To(Equal(4))
+			Expect(mc.Size).To(BeZero())
+			Expect(mc.TotalSize).To(Equal(4))
 		})
 	})
 
@@ -488,6 +542,10 @@ var _ = Describe("ParsePaging", func() {
 		Entry(`honors size "5"`, "0", "5", 20, 0, 5),
 		Entry(`normalizes start "11" and keeps size "10"`, "11", "10", 20, 10, 10),
 		Entry("uses the defaults when empty", "", "", 20, 0, 20),
+		Entry("caps an oversized page size", "1", "100000", 20, 0, MaxPageSize),
+		Entry("caps an oversized start", "9223372036854775807", "", 20, MaxPageStart, 20),
+		Entry("caps a size configured above the maximum", "", "", 100000, 0, MaxPageSize),
+		Entry("normalizes a negative start", "-5", "", 20, 0, 20),
 	)
 })
 
@@ -522,6 +580,11 @@ var _ = Describe("extractSceneID", func() {
 		Expect(id).To(Equal("uuid-here"))
 	})
 
+	It("does not treat the external namespace as a scene id", func() {
+		_, ok := svc.extractSceneID("porndb://external/30668")
+		Expect(ok).To(BeFalse())
+	})
+
 	It("ignores foreign schemes", func() {
 		_, ok := svc.extractSceneID("imdb://tt123")
 		Expect(ok).To(BeFalse())
@@ -535,7 +598,23 @@ var _ = Describe("ProviderIdentifier", func() {
 		},
 		Entry("appends the slug", "porndb", "tv.plex.agents.custom.fansforyou.porndb"),
 		Entry("trims surrounding whitespace", "  example  ", "tv.plex.agents.custom.fansforyou.example"),
+		Entry("replaces invalid characters", "my provider!", "tv.plex.agents.custom.fansforyou.my-provider"),
+		Entry("returns the prefix for an empty slug", "", "tv.plex.agents.custom.fansforyou"),
 	)
+})
+
+var _ = Describe("NewService", func() {
+	It("rejects a nil source", func() {
+		Expect(func() { NewService(nil) }).To(Panic())
+	})
+
+	It("rejects an empty identifier", func() {
+		Expect(func() { NewService(&fakeSource{identifier: " "}) }).To(Panic())
+	})
+
+	It("rejects an empty title", func() {
+		Expect(func() { NewService(&fakeSource{title: " "}) }).To(Panic())
+	})
 })
 
 // --- provider definition ---------------------------------------------------
@@ -584,6 +663,23 @@ var _ = Describe("WithBasePath", func() {
 	It("treats a slash as the root", func() {
 		svc := newTestService(&fakeSource{}, WithBasePath("/"))
 		Expect(svc.BasePath()).To(BeEmpty())
+	})
+})
+
+// --- request logging -------------------------------------------------------
+
+var _ = Describe("redactedRequestURI", func() {
+	It("masks known-sensitive query parameters", func() {
+		req := httptest.NewRequest(http.MethodGet, "/test/library/metadata/1?X-Plex-Token=secret&size=5", nil)
+		got := redactedRequestURI(req)
+		Expect(got).NotTo(ContainSubstring("secret"))
+		Expect(got).To(ContainSubstring("REDACTED"))
+		Expect(got).To(ContainSubstring("size=5"))
+	})
+
+	It("leaves an unremarkable URI unchanged", func() {
+		req := httptest.NewRequest(http.MethodGet, "/test/library/metadata/1", nil)
+		Expect(redactedRequestURI(req)).To(Equal("/test/library/metadata/1"))
 	})
 })
 
@@ -650,6 +746,16 @@ var _ = Describe("HTTP handler", func() {
 			req := httptest.NewRequest(http.MethodPost, "/test/library/metadata/matches", strings.NewReader("{nope"))
 			handler.ServeHTTP(rec, req)
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
+		})
+
+		It("rejects an oversized match body", func() {
+			rec := httptest.NewRecorder()
+			// Whitespace is valid JSON padding, so the decoder reads until the
+			// byte limit instead of failing on the first invalid token.
+			body := strings.Repeat(" ", maxMatchBodyBytes+1)
+			req := httptest.NewRequest(http.MethodPost, "/test/library/metadata/matches", strings.NewReader(body))
+			handler.ServeHTTP(rec, req)
+			Expect(rec.Code).To(Equal(http.StatusRequestEntityTooLarge))
 		})
 	})
 

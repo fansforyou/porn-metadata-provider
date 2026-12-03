@@ -19,8 +19,10 @@ make fix-spec
 
 This downloads <https://api.theporndb.net/specs?openapi.json> into
 `specs/porndb/porndb-specs.original.json`, then runs `scripts/fixporndbspec` to
-produce `specs/porndb/porndb-specs.fixed.json`. Override the source with
-`make download-spec SPEC_URL=...`.
+produce `specs/porndb/porndb-specs.fixed.json`. To use a different source, pass
+the override to the full command, e.g. `make fix-spec SPEC_URL=...` or
+`make regenerate SPEC_URL=...`; `make download-spec SPEC_URL=...` on its own is
+overwritten the next time `fix-spec` runs.
 
 ## Regenerate
 
@@ -32,6 +34,10 @@ make regenerate
 
 `make regenerate` runs `fix-spec` (which downloads and repairs the spec)
 followed by `generate`.
+
+To check that committed generated code still matches the repaired spec,
+run `make verify-generated`; it regenerates into a temporary directory and
+diffs the result.
 
 Generated client code (`internal/provider/porndb/oas_*_gen.go`) is committed;
 the downloaded and fixed specs are not.

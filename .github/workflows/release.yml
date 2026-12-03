@@ -49,7 +49,8 @@ jobs:
               mkdir -p "$dir"
 
               GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 \
-                go build -trimpath -ldflags "-s -w" \
+                go build -trimpath \
+                -ldflags "-s -w -X github.com/fansforyou/porn-metadata-provider/internal/provider.ProviderVersion=${TAG#v}" \
                 -o "${dir}/porn-metadata-provider${ext}" ./cmd/server
 
               cp README.md LICENSE "$dir/"

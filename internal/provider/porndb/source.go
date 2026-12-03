@@ -18,6 +18,7 @@ import (
 const (
 	sourceName  = "porndb"
 	sourceTitle = "The FansForYou PornDB Provider"
+	httpTimeout = 30 * time.Second
 )
 
 // PornDBSource is a SceneSource backed by The PornDB API (api.theporndb.net).
@@ -40,7 +41,10 @@ func NewPornDBSource(baseURL, token string, logger *slog.Logger, opts ...ClientO
 	sec := bearerSource{token: token}
 	// Wrap the HTTP transport so 404 responses always carry a decodable JSON
 	// body, keeping "not found" distinct from transport/decode errors.
-	httpClient := &http.Client{Transport: notFoundTransport{base: http.DefaultTransport}}
+	httpClient := &http.Client{
+		Timeout:   httpTimeout,
+		Transport: notFoundTransport{base: http.DefaultTransport},
+	}
 	opts = append([]ClientOption{WithClient(httpClient)}, opts...)
 	c, err := NewClient(baseURL, sec, opts...)
 	if err != nil {

@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/fansforyou/porn-metadata-provider/internal/plex"
 )
+
+// maxMatchBodyBytes bounds the match request body.
+const maxMatchBodyBytes = 1 << 20
 
 // NewHTTPHandler builds an http.Handler exposing one or more Plex Media
 // Provider APIs. Each Service is mounted at its BasePath (e.g. "/porndb"), so
@@ -66,7 +70,15 @@ func mountFeatures(mux *http.ServeMux, svc *Service) {
 
 func (s *Service) handleMatch(w http.ResponseWriter, r *http.Request) {
 	var req plex.MatchRequest
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxMatchBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 
 		return
@@ -80,7 +92,7 @@ func (s *Service) handleMatch(w http.ResponseWriter, r *http.Request) {
 			"manual", req.Manual,
 			"err", shortError(err),
 		)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "match failed"})
 
 		return
 	}
@@ -109,7 +121,7 @@ func (s *Service) writeContainer(w http.ResponseWriter, container plex.MediaCont
 	switch {
 	case err != nil:
 		s.logger.Error("provider lookup failed", "err", shortError(err))
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "lookup failed"})
 	case !found:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	default:
@@ -135,10 +147,9 @@ func requestPaging(r *http.Request, defaultSize int) plex.Paging {
 }
 
 func headerOrQuery(r *http.Request, name string) string {
+	// Header.Get is case-insensitive; query parameters are matched as given
+	// and then by their lowercase form.
 	if v := r.Header.Get(name); v != "" {
-		return v
-	}
-	if v := r.Header.Get(strings.ToLower(name)); v != "" {
 		return v
 	}
 	if v := r.URL.Query().Get(name); v != "" {
@@ -152,9 +163,17 @@ func headerOrQuery(r *http.Request, name string) string {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	buf, err := json.Marshal(v)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":"internal error"}` + "\n"))
+
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(append(buf, '\n'))
 }
 
 // shortError bounds upstream error strings, which can embed large response bodies.
@@ -168,7 +187,7 @@ func shortError(err error) string {
 		return s
 	}
 
-	return s[:maxLen] + "... (truncated)"
+	return strings.ToValidUTF8(s[:maxLen], "") + "... (truncated)"
 }
 
 // statusRecorder captures the response status for request logging.
@@ -211,7 +230,7 @@ func logIncomingRequest(logger *slog.Logger, r *http.Request) {
 	if logger == nil {
 		return
 	}
-	logger.Info("incoming request", "method", r.Method, "uri", r.URL.RequestURI())
+	logger.Info("incoming request", "method", r.Method, "uri", redactedRequestURI(r))
 	if !logger.Enabled(r.Context(), slog.LevelDebug) {
 		return
 	}
@@ -238,12 +257,35 @@ func logCompletedRequest(logger *slog.Logger, r *http.Request, status int) {
 	}
 	switch {
 	case status >= http.StatusInternalServerError:
-		logger.Error("request failed", "method", r.Method, "uri", r.URL.RequestURI(), "status", status)
+		logger.Error("request failed", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
 	case status == http.StatusNotFound:
-		logger.Warn("request not found", "method", r.Method, "uri", r.URL.RequestURI(), "status", status)
+		logger.Warn("request not found", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
 	default:
-		logger.Debug("request completed", "method", r.Method, "uri", r.URL.RequestURI(), "status", status)
+		logger.Debug("request completed", "method", r.Method, "uri", redactedRequestURI(r), "status", status)
 	}
+}
+
+// sensitiveQueryParams are query parameters whose values must not be logged.
+var sensitiveQueryParams = []string{"X-Plex-Token", "x-plex-token", "token", "api_key", "apikey"}
+
+// redactedRequestURI returns the request URI with known-sensitive query
+// parameters masked.
+func redactedRequestURI(r *http.Request) string {
+	u := *r.URL
+	q := u.Query()
+	redacted := false
+	for _, key := range sensitiveQueryParams {
+		if q.Has(key) {
+			q.Set(key, "REDACTED")
+			redacted = true
+		}
+	}
+	if !redacted {
+		return r.URL.RequestURI()
+	}
+	u.RawQuery = q.Encode()
+
+	return u.RequestURI()
 }
 
 // logRequestBody logs a request body for debugging without consuming it.
