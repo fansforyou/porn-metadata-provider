@@ -1,0 +1,728 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/fansforyou/porn-metadata-provider/internal/plex"
+	"github.com/fansforyou/porn-metadata-provider/internal/scene"
+)
+
+// ptr returns a pointer to v, for optional scene fields.
+func ptr[T any](v T) *T { return &v }
+
+// mustURL parses raw as an absolute URL, failing the current spec if invalid.
+func mustURL(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+
+	return u
+}
+
+// --- fake source -----------------------------------------------------------
+
+const (
+	testIdentifier = "tv.plex.agents.custom.test"
+	testTitle      = "Test Provider"
+)
+
+// newTestService constructs a Service from source (which supplies identity).
+func newTestService(source SceneSource, opts ...Option) *Service {
+	return NewService(source, opts...)
+}
+
+type fakeSource struct {
+	name       string
+	identifier string
+	title      string
+	scenes     []scene.Scene
+	found      bool
+	err        error
+	lastQuery  scene.SearchQuery
+	queries    []scene.SearchQuery
+	gotID      string
+	byID       *scene.Scene
+	idFound    bool
+	idErr      error
+}
+
+func (f *fakeSource) Name() string {
+	if f.name != "" {
+		return f.name
+	}
+
+	return "test"
+}
+
+func (f *fakeSource) Identifier() string {
+	if f.identifier != "" {
+		return f.identifier
+	}
+
+	return testIdentifier
+}
+
+func (f *fakeSource) Title() string {
+	if f.title != "" {
+		return f.title
+	}
+
+	return testTitle
+}
+
+func (f *fakeSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+	f.lastQuery = q
+	f.queries = append(f.queries, q)
+	if f.err != nil {
+		return scene.SearchResult{}, false, f.err
+	}
+	if !f.found {
+		return scene.SearchResult{}, false, nil
+	}
+
+	return scene.SearchResult{Scenes: f.scenes, Total: len(f.scenes)}, true, nil
+}
+
+func (f *fakeSource) GetSceneByID(_ context.Context, id string) (scene.Scene, bool, error) {
+	f.gotID = id
+	if f.idErr != nil {
+		return scene.Scene{}, false, f.idErr
+	}
+	if !f.idFound || f.byID == nil {
+		return scene.Scene{}, false, nil
+	}
+
+	return *f.byID, true, nil
+}
+
+// --- scene mapping ---------------------------------------------------------
+
+var _ = Describe("SceneToPlexMetadata", func() {
+	Context("with a fully populated scene", func() {
+		var (
+			sc scene.Scene
+			md plex.Metadata
+		)
+
+		BeforeEach(func() {
+			sc = scene.Scene{
+				GUID:          "d284e2a0-789d-4e6c-beb9-6e61c24e8b84",
+				Title:         "Smokin Hot Brunette",
+				Description:   ptr("a scene"),
+				Date:          ptr(time.Date(2021, 11, 15, 0, 0, 0, 0, time.UTC)),
+				Duration:      ptr(1000 * time.Second),
+				PosterURL:     mustURL("https://example/poster.jpg"),
+				BackgroundURL: mustURL("https://example/bg.jpg"),
+				Site:          &scene.Site{Name: "Naughty Office"},
+				Tags:          []string{"Brunette", "Office"},
+				Performers:    []scene.Performer{{Name: "Silvia Saige", FaceURL: mustURL("https://example/face.jpg")}},
+				Directors:     []scene.Person{{Name: "Some Director"}},
+			}
+			md = SceneToPlexMetadata(sc, testIdentifier)
+		})
+
+		It("maps identity and routing fields", func() {
+			Expect(md.Type).To(Equal(plex.TypeMovie))
+			Expect(md.RatingKey).To(Equal(sc.GUID))
+			Expect(md.Key).To(Equal(MetadataKeyPrefix + "/" + sc.GUID))
+			Expect(md.Guid).To(Equal(testIdentifier + "://movie/" + sc.GUID))
+			Expect(md.Title).To(Equal(sc.Title))
+		})
+
+		It("maps date and duration", func() {
+			Expect(md.OriginallyAvailableAt).To(Equal("2021-11-15"))
+			Expect(md.Year).To(Equal(2021))
+			Expect(md.Duration).To(Equal(1000 * 1000))
+		})
+
+		It("maps artwork", func() {
+			Expect(md.Thumb).To(Equal(sc.PosterURL.String()))
+			Expect(md.Art).To(Equal(sc.BackgroundURL.String()))
+
+			var hasPoster, hasBg bool
+			for _, im := range md.Image {
+				if im.Type == plex.ImageCoverPoster && im.URL == sc.PosterURL.String() {
+					hasPoster = true
+				}
+				if im.Type == plex.ImageBackground && im.URL == sc.BackgroundURL.String() {
+					hasBg = true
+				}
+			}
+			Expect(hasPoster).To(BeTrue(), "poster image missing")
+			Expect(hasBg).To(BeTrue(), "background image missing")
+		})
+
+		It("maps studio, genres, performers and directors", func() {
+			Expect(md.Studio).To(Equal("Naughty Office"))
+			Expect(md.Genre).To(HaveLen(2))
+			Expect(md.Role).To(HaveLen(1))
+			Expect(md.Role[0].Tag).To(Equal("Silvia Saige"))
+			Expect(md.Director).To(HaveLen(1))
+			Expect(md.Director[0].Tag).To(Equal("Some Director"))
+		})
+
+		It("marks the item as adult", func() {
+			Expect(md.IsAdult).To(BeTrue())
+		})
+	})
+
+	Context("with a minimal scene", func() {
+		var md plex.Metadata
+
+		BeforeEach(func() {
+			md = SceneToPlexMetadata(scene.Scene{GUID: "abc", Title: "Only Title"}, testIdentifier)
+		})
+
+		It("leaves optional metadata empty", func() {
+			Expect(md.Summary).To(BeEmpty())
+			Expect(md.OriginallyAvailableAt).To(BeEmpty())
+			Expect(md.Year).To(BeZero())
+			Expect(md.Duration).To(BeZero())
+		})
+
+		It("has no artwork", func() {
+			Expect(md.Thumb).To(BeEmpty())
+			Expect(md.Art).To(BeEmpty())
+			Expect(md.Image).To(BeEmpty())
+		})
+
+		It("does not invent external guids", func() {
+			for _, g := range md.GuidArray {
+				Expect(g.ID).NotTo(HavePrefix("porndb://external/"))
+			}
+		})
+	})
+})
+
+var _ = Describe("sanitizeRatingKey", func() {
+	It("preserves UUIDs", func() {
+		Expect(sanitizeRatingKey("d284e2a0-789d-4e6c-beb9-6e61c24e8b84")).
+			To(Equal("d284e2a0-789d-4e6c-beb9-6e61c24e8b84"))
+	})
+
+	It("replaces unsafe characters", func() {
+		got := sanitizeRatingKey("weird/key with spaces!")
+		Expect(got).NotTo(ContainSubstring(" "))
+		Expect(got).NotTo(ContainSubstring("/"))
+		Expect(got).NotTo(ContainSubstring("!"))
+	})
+})
+
+// --- chain -----------------------------------------------------------------
+
+var _ = Describe("Chain", func() {
+	Describe("identity", func() {
+		It("uses the first source", func() {
+			chain := Chain{
+				&fakeSource{name: "primary", identifier: "tv.plex.agents.custom.primary", title: "Primary"},
+				&fakeSource{name: "secondary"},
+			}
+
+			Expect(chain.Name()).To(Equal("primary"))
+			Expect(chain.Identifier()).To(Equal("tv.plex.agents.custom.primary"))
+			Expect(chain.Title()).To(Equal("Primary"))
+		})
+
+		It("falls back for an empty chain", func() {
+			empty := Chain{}
+
+			Expect(empty.Name()).To(Equal("chain"))
+			Expect(empty.Identifier()).To(BeEmpty())
+			Expect(empty.Title()).To(BeEmpty())
+		})
+	})
+
+	Describe("SearchScenes", func() {
+		It("falls through on not-found", func() {
+			sc := scene.Scene{GUID: "x", Title: "Found"}
+			chain := Chain{
+				&fakeSource{name: "a"},
+				&fakeSource{name: "b", found: true, scenes: []scene.Scene{sc}},
+			}
+
+			res, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeTrue())
+			Expect(res.Scenes).To(HaveLen(1))
+			Expect(res.Scenes[0].GUID).To(Equal("x"))
+		})
+
+		It("reports not-found when every source misses", func() {
+			chain := Chain{&fakeSource{}, &fakeSource{}}
+
+			_, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeFalse())
+		})
+	})
+
+	Describe("GetSceneByID", func() {
+		It("falls through to the source that has the scene", func() {
+			sc := scene.Scene{GUID: "id1", Title: "T"}
+			chain := Chain{
+				&fakeSource{},
+				&fakeSource{idFound: true, byID: &sc},
+			}
+
+			got, found, err := chain.GetSceneByID(context.Background(), "id1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeTrue())
+			Expect(got.GUID).To(Equal("id1"))
+		})
+	})
+})
+
+// --- match -----------------------------------------------------------------
+
+var _ = Describe("Match", func() {
+	var (
+		source SceneSource
+		svc    *Service
+	)
+
+	JustBeforeEach(func() {
+		svc = newTestService(source)
+	})
+
+	Context("when the request is not a movie", func() {
+		BeforeEach(func() {
+			source = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "1"}}}
+		})
+
+		It("returns an empty container", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: plex.MetadataTypeShow, Title: "foo"}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+			Expect(mc.Metadata).To(BeEmpty())
+		})
+	})
+
+	Context("when nothing is found", func() {
+		BeforeEach(func() {
+			source = &fakeSource{found: false}
+		})
+
+		It("returns an empty container and no error", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "nothing"}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+		})
+	})
+
+	Context("when there is no searchable query", func() {
+		BeforeEach(func() {
+			source = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "1"}}}
+		})
+
+		It("returns an empty container", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+		})
+	})
+
+	Context("with a title search", func() {
+		BeforeEach(func() {
+			source = &fakeSource{
+				found:  true,
+				scenes: []scene.Scene{{GUID: "1", Title: "First"}, {GUID: "2", Title: "Second"}},
+			}
+		})
+
+		When("manual is not set", func() {
+			It("returns only the best match", func() {
+				mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: plex.MetadataTypeMovie, Title: "foo"}, plex.Paging{})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(mc.Size).To(Equal(1))
+				Expect(mc.Metadata).To(HaveLen(1))
+				Expect(mc.Metadata[0].RatingKey).To(Equal("1"))
+				Expect(mc.Identifier).To(Equal(testIdentifier))
+			})
+		})
+
+		When("manual is set", func() {
+			BeforeEach(func() {
+				source = &fakeSource{
+					found:  true,
+					scenes: []scene.Scene{{GUID: "1"}, {GUID: "2"}, {GUID: "3"}},
+				}
+			})
+
+			It("returns the full list", func() {
+				mc, err := svc.Match(
+					context.Background(),
+					plex.MatchRequest{Type: plex.MetadataTypeMovie, Title: "foo", Manual: 1},
+					plex.Paging{Size: 20},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(mc.Size).To(Equal(3))
+				Expect(mc.TotalSize).To(Equal(3))
+			})
+		})
+	})
+
+	Context("when the year does not match", func() {
+		var src *fakeSource
+
+		BeforeEach(func() {
+			src = &fakeSource{found: false}
+			source = src
+		})
+
+		It("retries without the year", func() {
+			_, _ = svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x", Year: 2021}, plex.Paging{})
+
+			Expect(src.queries).To(HaveLen(2))
+			Expect(src.queries[0].Year).To(Equal(2021))
+			Expect(src.queries[1].Year).To(BeZero())
+		})
+	})
+
+	Context("with a guid", func() {
+		var (
+			src  *fakeSource
+			guid string
+		)
+
+		BeforeEach(func() {
+			sc := scene.Scene{GUID: "abc-123", Title: "T"}
+			src = &fakeSource{idFound: true, byID: &sc}
+			source = src
+			guid = testIdentifier + "://movie/abc-123"
+		})
+
+		It("resolves the guid and returns it on the result", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Guid: guid}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.gotID).To(Equal("abc-123"))
+			Expect(mc.Size).To(Equal(1))
+			Expect(mc.Metadata[0].Guid).To(Equal(guid))
+		})
+	})
+
+	Context("with a filename", func() {
+		var src *fakeSource
+
+		BeforeEach(func() {
+			src = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "1", Title: "X"}}}
+			source = src
+		})
+
+		It("derives the title from the filename", func() {
+			_, _ = svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Filename: "/Movies/Some Scene Title (2021).mp4"},
+				plex.Paging{},
+			)
+			Expect(src.lastQuery.Title).To(ContainSubstring("Some Scene Title"))
+		})
+	})
+
+	Context("with paging", func() {
+		BeforeEach(func() {
+			source = &fakeSource{
+				found:  true,
+				scenes: []scene.Scene{{GUID: "1"}, {GUID: "2"}, {GUID: "3"}, {GUID: "4"}},
+			}
+		})
+
+		It("applies the offset and page size", func() {
+			mc, err := svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Title: "x", Manual: 1},
+				plex.Paging{Start: 1, Size: 2},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(Equal(2))
+			Expect(mc.Metadata[0].RatingKey).To(Equal("2"))
+			Expect(mc.Offset).To(Equal(1))
+		})
+	})
+
+	Context("when the source errors", func() {
+		BeforeEach(func() {
+			source = &fakeSource{err: context.DeadlineExceeded}
+		})
+
+		It("propagates the error instead of reporting not-found", func() {
+			_, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
+			Expect(err).To(MatchError(context.DeadlineExceeded))
+		})
+	})
+
+	Context("over a chain", func() {
+		BeforeEach(func() {
+			source = Chain{
+				&fakeSource{name: "a"},
+				&fakeSource{name: "b", found: true, scenes: []scene.Scene{{GUID: "z", Title: "From Second"}}},
+			}
+		})
+
+		It("uses the first source with a match", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(Equal(1))
+			Expect(mc.Metadata[0].RatingKey).To(Equal("z"))
+		})
+	})
+})
+
+// --- paging ----------------------------------------------------------------
+
+var _ = Describe("ParsePaging", func() {
+	DescribeTable("normalizes Plex paging parameters",
+		func(start, size string, defaultSize, wantStart, wantSize int) {
+			p := ParsePaging(start, size, defaultSize)
+			Expect(p.Start).To(Equal(wantStart))
+			Expect(p.Size).To(Equal(wantSize))
+		},
+		Entry(`treats start "1" as offset 0`, "1", "", 20, 0, 20),
+		Entry(`honors size "5"`, "0", "5", 20, 0, 5),
+		Entry(`normalizes start "11" and keeps size "10"`, "11", "10", 20, 10, 10),
+		Entry("uses the defaults when empty", "", "", 20, 0, 20),
+	)
+})
+
+var _ = Describe("titleFromFilename", func() {
+	DescribeTable("derives a title from a path",
+		func(in, want string) {
+			Expect(titleFromFilename(in)).To(Equal(want))
+		},
+		Entry("strips directories and extension", "/Movies/Back to the Future (1985).mp4", "Back to the Future (1985)"),
+		Entry("handles Windows paths", `C:\TV Shows\Adventure Time S08E01.mp4`, "Adventure Time S08E01"),
+		Entry("keeps a bare filename", "scene.mp4", "scene"),
+		Entry("returns empty for an empty path", "", ""),
+	)
+})
+
+var _ = Describe("extractSceneID", func() {
+	var svc *Service
+
+	BeforeEach(func() {
+		svc = newTestService(&fakeSource{})
+	})
+
+	It("extracts the id from its own scheme", func() {
+		id, ok := svc.extractSceneID(testIdentifier + "://movie/abc-123")
+		Expect(ok).To(BeTrue())
+		Expect(id).To(Equal("abc-123"))
+	})
+
+	It("extracts the id from the porndb scheme", func() {
+		id, ok := svc.extractSceneID("porndb://scene/uuid-here")
+		Expect(ok).To(BeTrue())
+		Expect(id).To(Equal("uuid-here"))
+	})
+
+	It("ignores foreign schemes", func() {
+		_, ok := svc.extractSceneID("imdb://tt123")
+		Expect(ok).To(BeFalse())
+	})
+})
+
+var _ = Describe("ProviderIdentifier", func() {
+	DescribeTable("builds the Plex provider identifier",
+		func(slug, want string) {
+			Expect(ProviderIdentifier(slug)).To(Equal(want))
+		},
+		Entry("appends the slug", "porndb", "tv.plex.agents.custom.fansforyou.porndb"),
+		Entry("trims surrounding whitespace", "  example  ", "tv.plex.agents.custom.fansforyou.example"),
+	)
+})
+
+// --- provider definition ---------------------------------------------------
+
+var _ = Describe("Provider", func() {
+	var resp plex.MediaProviderResponse
+
+	BeforeEach(func() {
+		resp = newTestService(&fakeSource{}).Provider()
+	})
+
+	It("identifies the provider", func() {
+		Expect(resp.MediaProvider.Identifier).To(Equal(testIdentifier))
+		Expect(resp.MediaProvider.Title).To(Equal(testTitle))
+	})
+
+	It("declares the movie type and scheme", func() {
+		Expect(resp.MediaProvider.Types).To(HaveLen(1))
+		Expect(resp.MediaProvider.Types[0].Type).To(Equal(plex.MetadataTypeMovie))
+		Expect(resp.MediaProvider.Types[0].Scheme).
+			To(ContainElement(plex.Scheme{Scheme: resp.MediaProvider.Identifier}))
+	})
+
+	It("advertises relative metadata and match feature keys", func() {
+		Expect(resp.MediaProvider.Feature).
+			To(ContainElement(plex.Feature{Type: plex.FeatureMetadata, Key: MetadataFeaturePath}))
+		Expect(resp.MediaProvider.Feature).
+			To(ContainElement(plex.Feature{Type: plex.FeatureMatch, Key: MatchFeaturePath}))
+	})
+
+	It("serializes to JSON", func() {
+		_, err := json.Marshal(resp)
+		Expect(err).NotTo(HaveOccurred())
+	})
+})
+
+// --- base path -------------------------------------------------------------
+
+var _ = Describe("WithBasePath", func() {
+	It("normalizes the base path", func() {
+		svc := newTestService(&fakeSource{}, WithBasePath("custom/"))
+		Expect(svc.BasePath()).To(Equal("/custom"))
+		Expect(svc.FeaturePath(MatchFeaturePath)).To(Equal("/custom" + MatchFeaturePath))
+	})
+
+	It("treats a slash as the root", func() {
+		svc := newTestService(&fakeSource{}, WithBasePath("/"))
+		Expect(svc.BasePath()).To(BeEmpty())
+	})
+})
+
+// --- HTTP handler ----------------------------------------------------------
+
+var _ = Describe("HTTP handler", func() {
+	Context("with a provider and a matching scene", func() {
+		var (
+			handler http.Handler
+			sc      scene.Scene
+		)
+
+		BeforeEach(func() {
+			sc = scene.Scene{
+				GUID:          "1",
+				Title:         "Scene One",
+				Date:          ptr(time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)),
+				PosterURL:     mustURL("https://example/poster.jpg"),
+				BackgroundURL: mustURL("https://example/bg.jpg"),
+			}
+			src := &fakeSource{found: true, scenes: []scene.Scene{sc}, idFound: true, byID: &sc}
+			handler = NewHTTPHandler([]*Service{newTestService(src)}, nil)
+		})
+
+		It("serves the provider definition at the root", func() {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/", nil))
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var prov plex.MediaProviderResponse
+			Expect(json.Unmarshal(rec.Body.Bytes(), &prov)).To(Succeed())
+			Expect(prov.MediaProvider.Identifier).To(Equal(testIdentifier))
+		})
+
+		It("accepts a manual match request", func() {
+			rec := httptest.NewRecorder()
+			body := `{"type":1,"title":"Scene","manual":1}`
+			req := httptest.NewRequest(http.MethodPost, "/test/library/metadata/matches", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			handler.ServeHTTP(rec, req)
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var resp struct {
+				MediaContainer plex.MediaContainer `json:"MediaContainer"`
+			}
+			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
+			Expect(resp.MediaContainer.Size).To(Equal(1))
+		})
+
+		It("serves metadata by rating key", func() {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/library/metadata/1", nil))
+			Expect(rec.Code).To(Equal(http.StatusOK))
+		})
+
+		It("serves images by rating key", func() {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/library/metadata/1/images", nil))
+			Expect(rec.Code).To(Equal(http.StatusOK))
+		})
+
+		It("rejects malformed JSON", func() {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/test/library/metadata/matches", strings.NewReader("{nope"))
+			handler.ServeHTTP(rec, req)
+			Expect(rec.Code).To(Equal(http.StatusBadRequest))
+		})
+	})
+
+	Context("when the scene is missing", func() {
+		It("returns 404 for metadata", func() {
+			handler := NewHTTPHandler([]*Service{newTestService(&fakeSource{})}, nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/library/metadata/missing", nil))
+			Expect(rec.Code).To(Equal(http.StatusNotFound))
+		})
+	})
+
+	DescribeTable("mounts multiple providers on one listener",
+		func(base, id, title, guid, sceneTitle string) {
+			sc := scene.Scene{GUID: guid, Title: sceneTitle}
+			src := &fakeSource{
+				name:       strings.TrimPrefix(base, "/"),
+				identifier: id,
+				title:      title,
+				found:      true,
+				scenes:     []scene.Scene{sc},
+				idFound:    true,
+				byID:       &sc,
+			}
+			svc := NewService(src)
+			Expect(svc.BasePath()).To(Equal(base))
+			handler := NewHTTPHandler([]*Service{svc}, nil)
+
+			for _, root := range []string{base, base + "/"} {
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, root, nil))
+				Expect(rec.Code).To(Equal(http.StatusOK))
+
+				var prov plex.MediaProviderResponse
+				Expect(json.Unmarshal(rec.Body.Bytes(), &prov)).To(Succeed())
+				Expect(prov.MediaProvider.Identifier).To(Equal(id))
+				Expect(prov.MediaProvider.Title).To(Equal(title))
+
+				for _, f := range prov.MediaProvider.Feature {
+					switch f.Type {
+					case plex.FeatureMetadata:
+						Expect(f.Key).To(Equal(MetadataFeaturePath))
+					case plex.FeatureMatch:
+						Expect(f.Key).To(Equal(MatchFeaturePath))
+					}
+				}
+			}
+
+			// The match endpoint is mounted under this provider only.
+			rec := httptest.NewRecorder()
+			body := `{"type":1,"title":"x","manual":1}`
+			req := httptest.NewRequest(http.MethodPost, base+MatchFeaturePath, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			handler.ServeHTTP(rec, req)
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var resp struct {
+				MediaContainer plex.MediaContainer `json:"MediaContainer"`
+			}
+			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
+			Expect(resp.MediaContainer.Identifier).To(Equal(id))
+			Expect(resp.MediaContainer.Metadata).To(HaveLen(1))
+
+			wantKey := MetadataKeyPrefix + "/" + guid
+			Expect(resp.MediaContainer.Metadata[0].Key).To(Equal(wantKey))
+
+			// Plex resolves the relative key against the provider root URL.
+			// Metadata endpoints themselves remain mounted under the base.
+			rec = httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base+wantKey, nil))
+			Expect(rec.Code).To(Equal(http.StatusOK))
+		},
+		Entry("provider one", "/one", "tv.plex.agents.custom.one", "Provider One", "a", "One scene"),
+		Entry("provider two", "/two", "tv.plex.agents.custom.two", "Provider Two", "b", "Two scene"),
+	)
+})

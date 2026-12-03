@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and attach release assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Test
+        run: go test ./... -count=1
+
+      - name: Build archives
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          rm -rf build dist
+          mkdir -p build dist
+
+          for goos in linux darwin windows; do
+            for goarch in amd64 arm64; do
+              ext=""
+              if [ "$goos" = "windows" ]; then
+                ext=".exe"
+              fi
+
+              name="porn-metadata-provider_${TAG}_${goos}_${goarch}"
+              dir="build/${name}"
+              mkdir -p "$dir"
+
+              GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 \
+                go build -trimpath -ldflags "-s -w" \
+                -o "${dir}/porn-metadata-provider${ext}" ./cmd/server
+
+              cp README.md LICENSE "$dir/"
+
+              if [ "$goos" = "windows" ]; then
+                (cd build && zip -qr "../dist/${name}.zip" "$name")
+              else
+                tar -C build -czf "dist/${name}.tar.gz" "$name"
+              fi
+            done
+          done
+
+          (cd dist && sha256sum -- * > checksums.txt)
+          ls -lh dist
+
+      - name: Attach assets to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber

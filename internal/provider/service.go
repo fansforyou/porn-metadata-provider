@@ -1,0 +1,500 @@
+package provider
+
+import (
+	"context"
+	"log/slog"
+	"strconv"
+	"strings"
+
+	"github.com/fansforyou/porn-metadata-provider/internal/plex"
+	"github.com/fansforyou/porn-metadata-provider/internal/scene"
+)
+
+// ProviderIdentifierPrefix is the Plex provider namespace for this project.
+const ProviderIdentifierPrefix = "tv.plex.agents.custom.fansforyou"
+
+// ProviderIdentifier builds a Plex provider identifier from a provider slug,
+// e.g. "porndb" -> "tv.plex.agents.custom.fansforyou.porndb". slug should
+// contain only ASCII letters, digits and dots so the result matches the Plex
+// provider-id format.
+func ProviderIdentifier(slug string) string {
+	return ProviderIdentifierPrefix + "." + strings.TrimSpace(slug)
+}
+
+// ProviderVersion is the provider version string.
+const ProviderVersion = "1.0.0"
+
+// DefaultPageSize matches the Plex default page size.
+const DefaultPageSize = 20
+
+// Feature paths.
+const (
+	MetadataFeaturePath = "/library/metadata"
+	MatchFeaturePath    = "/library/metadata/matches"
+)
+
+// Service implements Plex Media Provider features on top of a SceneSource.
+type Service struct {
+	source     SceneSource
+	identifier string
+	title      string
+	version    string
+	pageSize   int
+	basePath   string
+	logger     *slog.Logger
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithPageSize sets the default page size.
+func WithPageSize(n int) Option {
+	return func(s *Service) {
+		if n > 0 {
+			s.pageSize = n
+		}
+	}
+}
+
+// WithBasePath overrides the URL path prefix at which the provider is mounted
+// (e.g. "/porndb"). An empty path or "/" mounts it at the root. The prefix is
+// included in the feature and metadata keys the provider returns.
+func WithBasePath(p string) Option {
+	return func(s *Service) {
+		s.basePath = normalizeBasePath(p)
+	}
+}
+
+// WithLogger sets the logger used for diagnostics. A nil logger is ignored.
+func WithLogger(logger *slog.Logger) Option {
+	return func(s *Service) {
+		if logger != nil {
+			s.logger = logger
+		}
+	}
+}
+
+func normalizeBasePath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" || p == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+
+	return strings.TrimSuffix(p, "/")
+}
+
+// NewService constructs a Service from a source. The provider identifier and
+// title are taken from the source (both must be non-empty), and the provider
+// is mounted at "/<source name>" by default (override with WithBasePath).
+func NewService(source SceneSource, opts ...Option) *Service {
+	s := &Service{
+		source:     source,
+		identifier: source.Identifier(),
+		title:      source.Title(),
+		version:    ProviderVersion,
+		pageSize:   DefaultPageSize,
+		basePath:   normalizeBasePath(source.Name()),
+		logger:     slog.Default(),
+	}
+	for _, o := range opts {
+		o(s)
+	}
+
+	return s
+}
+
+// Identifier returns the provider identifier.
+func (s *Service) Identifier() string { return s.identifier }
+
+// Title returns the provider title.
+func (s *Service) Title() string { return s.title }
+
+// BasePath returns the URL path prefix at which the provider is mounted, or
+// "" when mounted at the root.
+func (s *Service) BasePath() string { return s.basePath }
+
+// FeaturePath returns the full URL path for a feature key (e.g. the match
+// endpoint), including the provider's base path.
+func (s *Service) FeaturePath(feature string) string { return s.basePath + feature }
+
+// Provider returns the MediaProvider definition.
+func (s *Service) Provider() plex.MediaProviderResponse {
+	return plex.MediaProviderResponse{
+		MediaProvider: plex.MediaProvider{
+			Identifier: s.identifier,
+			Title:      s.title,
+			Version:    s.version,
+			Types: []plex.ProviderType{
+				{
+					Type:   plex.MetadataTypeMovie,
+					Scheme: []plex.Scheme{{Scheme: s.identifier}},
+				},
+			},
+			// Feature keys are relative to the provider root URL that Plex
+			// was configured with (for example http://host:3000/porndb), so
+			// they must not include the mount prefix.
+			Feature: []plex.Feature{
+				{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
+				{Type: plex.FeatureMatch, Key: MatchFeaturePath},
+			},
+		},
+	}
+}
+
+// MatchRequestHints carries contextual hints extracted from a match request.
+type MatchRequestHints struct {
+	Title    string
+	Year     int
+	Filename string
+	Guid     string
+}
+
+// Match implements the Plex match feature for movie scenes.
+//
+// Only type=1 (movie) requests are supported; anything else returns an empty
+// MediaContainer. Results are ordered best-first; when manual is false only
+// the single best match is returned. Paging is applied.
+func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.Paging) (plex.MediaContainer, error) {
+	empty := s.container(nil, 0, paging)
+
+	s.logger.Debug("plex match request",
+		"provider", s.identifier,
+		"type", req.Type,
+		"title", req.Title,
+		"year", req.Year,
+		"filename", req.Filename,
+		"guid", req.Guid,
+		"manual", req.Manual,
+		"start", paging.Start,
+		"size", paging.Size,
+	)
+
+	// Only movie-type matching is supported.
+	if req.Type != 0 && req.Type != plex.MetadataTypeMovie {
+		s.logger.Debug("plex match ignored: unsupported type", "type", req.Type)
+
+		return empty, nil
+	}
+
+	manual := req.Manual == 1
+	pageSize := pagingSize(paging.Size, s.pageSize)
+
+	// Try to resolve a direct reference first (external guid or our own).
+	// A source reporting not-found falls through to title search.
+	if mc, ok := s.matchByGuid(ctx, req.Guid, paging, manual); ok {
+		return mc, nil
+	}
+
+	query := matchQuery(req)
+	year := req.Year
+	if query == "" && year == 0 {
+		s.logger.Debug("plex match has no searchable hints")
+
+		return empty, nil
+	}
+
+	limit := matchLimit(manual, pageSize+paging.Start, s.pageSize)
+	s.logger.Debug("plex match searching", "query", query, "year", year, "limit", limit)
+
+	result, found, err := s.searchWithFallback(ctx, query, year, limit)
+	if err != nil {
+		// A source error is not the same as "no match"; surface it.
+		s.logger.Debug("plex match search failed", "query", query, "year", year, "err", err)
+
+		return empty, err
+	}
+	scenes := validScenes(result.Scenes)
+	s.logger.Debug("plex match search results",
+		"query", query,
+		"year", year,
+		"found", found,
+		"scenes", len(scenes),
+		"titles", sceneTitles(scenes),
+		"total", result.Total,
+	)
+	if !found || len(scenes) == 0 {
+		return empty, nil
+	}
+
+	return s.matchPage(scene.SearchResult{Scenes: scenes, Total: result.Total}, manual, paging), nil
+}
+
+// sceneTitles returns scene titles for debug logging.
+func sceneTitles(scenes []scene.Scene) []string {
+	titles := make([]string, 0, len(scenes))
+	for _, sc := range scenes {
+		titles = append(titles, sc.Title)
+	}
+
+	return titles
+}
+
+// matchByGuid resolves a match-request guid hint to a single scene.
+func (s *Service) matchByGuid(ctx context.Context, guid string, paging plex.Paging, manual bool) (plex.MediaContainer, bool) {
+	id, ok := s.extractSceneID(guid)
+	if !ok {
+		return plex.MediaContainer{}, false
+	}
+
+	s.logger.Debug("plex match resolving guid", "guid", guid, "id", id)
+	sc, found, err := s.source.GetSceneByID(ctx, id)
+	if err != nil || !found || sc.GUID == "" {
+		s.logger.Debug("plex match guid not resolved", "id", id, "found", found, "err", err)
+
+		return plex.MediaContainer{}, false
+	}
+
+	s.logger.Debug("plex match resolved by guid", "id", id, "rating_key", sc.GUID, "title", sc.Title)
+
+	return s.page([]scene.Scene{sc}, 1, paging, manual), true
+}
+
+// matchPage builds the match MediaContainer, honoring manual vs best-only.
+func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.Paging) plex.MediaContainer {
+	if !manual {
+		return s.page(result.Scenes[:1], 1, paging, manual)
+	}
+
+	total := len(result.Scenes)
+	if result.Total > total {
+		total = result.Total
+	}
+
+	return s.page(result.Scenes, total, paging, manual)
+}
+
+func validScenes(scenes []scene.Scene) []scene.Scene {
+	out := make([]scene.Scene, 0, len(scenes))
+	for _, sc := range scenes {
+		if sc.GUID == "" {
+			continue
+		}
+		out = append(out, sc)
+	}
+
+	return out
+}
+
+func pagingSize(size, def int) int {
+	if size <= 0 {
+		return def
+	}
+
+	return size
+}
+
+func matchQuery(req plex.MatchRequest) string {
+	query := strings.TrimSpace(req.Title)
+	if query == "" {
+		query = titleFromFilename(req.Filename)
+	}
+
+	return query
+}
+
+// matchLimit computes how many results to request from the source.
+func matchLimit(manual bool, pageWindow, pageSize int) int {
+	if !manual {
+		return 1
+	}
+	if pageWindow < pageSize {
+		return pageSize
+	}
+
+	return pageWindow
+}
+
+func (s *Service) searchWithFallback(ctx context.Context, query string, year, limit int) (scene.SearchResult, bool, error) {
+	q := scene.SearchQuery{Title: query, Year: year, Limit: limit}
+	res, found, err := s.source.SearchScenes(ctx, q)
+	if err != nil {
+		return scene.SearchResult{}, false, err
+	}
+	if found {
+		return res, true, nil
+	}
+	// Retry without a year restriction, which can over-constrain PornDB.
+	if year > 0 {
+		s.logger.Debug("plex match retrying without year", "query", query, "year", year)
+		q.Year = 0
+
+		return s.source.SearchScenes(ctx, q)
+	}
+
+	return scene.SearchResult{}, false, nil
+}
+
+func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, _ bool) plex.MediaContainer {
+	pageSize := paging.Size
+	if pageSize <= 0 {
+		pageSize = s.pageSize
+	}
+	start := paging.Start
+	if start < 0 {
+		start = 0
+	}
+	end := start + pageSize
+	if start > len(scenes) {
+		start = len(scenes)
+	}
+	if end > len(scenes) {
+		end = len(scenes)
+	}
+	window := scenes[start:end]
+
+	md := make([]plex.Metadata, 0, len(window))
+	for _, sc := range window {
+		if sc.GUID == "" {
+			continue
+		}
+		md = append(md, SceneToPlexMetadata(sc, s.identifier))
+	}
+
+	return plex.MediaContainer{
+		Offset:     start,
+		TotalSize:  total,
+		Identifier: s.identifier,
+		Size:       len(md),
+		Metadata:   md,
+	}
+}
+
+func (s *Service) container(md []plex.Metadata, total int, paging plex.Paging) plex.MediaContainer {
+	return plex.MediaContainer{
+		Offset:     max0(paging.Start),
+		TotalSize:  total,
+		Identifier: s.identifier,
+		Size:       len(md),
+		Metadata:   md,
+	}
+}
+
+func max0(v int) int {
+	if v < 0 {
+		return 0
+	}
+
+	return v
+}
+
+// Metadata implements the Plex metadata feature: retrieve a scene by ratingKey.
+func (s *Service) Metadata(ctx context.Context, ratingKey string) (plex.MediaContainer, bool, error) {
+	sc, found, err := s.source.GetSceneByID(ctx, ratingKey)
+	if err != nil {
+		return plex.MediaContainer{}, false, err
+	}
+	if !found || sc.GUID == "" {
+		return plex.MediaContainer{}, false, nil
+	}
+	md := SceneToPlexMetadata(sc, s.identifier)
+
+	return plex.MediaContainer{
+		Offset:     0,
+		TotalSize:  1,
+		Identifier: s.identifier,
+		Size:       1,
+		Metadata:   []plex.Metadata{md},
+	}, true, nil
+}
+
+// Images returns all image assets for a scene.
+func (s *Service) Images(ctx context.Context, ratingKey string) (plex.MediaContainer, bool, error) {
+	sc, found, err := s.source.GetSceneByID(ctx, ratingKey)
+	if err != nil {
+		return plex.MediaContainer{}, false, err
+	}
+	if !found || sc.GUID == "" {
+		return plex.MediaContainer{}, false, nil
+	}
+	title := sc.Title
+	imgs := sceneImages(sc, title)
+
+	return plex.MediaContainer{
+		Offset:     0,
+		TotalSize:  len(imgs),
+		Identifier: s.identifier,
+		Size:       len(imgs),
+		Image:      imgs,
+	}, true, nil
+}
+
+// extractSceneID resolves a match guid hint to a source scene id, if possible.
+func (s *Service) extractSceneID(guid string) (string, bool) {
+	guid = strings.TrimSpace(guid)
+	if guid == "" {
+		return "", false
+	}
+	scheme, rest, ok := strings.Cut(guid, "://")
+	if !ok {
+		// bare id
+
+		return guid, true
+	}
+	scheme = strings.ToLower(scheme)
+	rest = strings.TrimPrefix(rest, "/")
+	switch {
+	case scheme == strings.ToLower(s.identifier):
+		// tv.plex.agents.custom...://movie/{ratingKey}
+		if _, id, ok := strings.Cut(rest, "/"); ok {
+			return id, true
+		}
+
+		return rest, true
+	case scheme == "porndb":
+		// porndb://scene/{id} or porndb://{id}
+		if _, id, ok := strings.Cut(rest, "/"); ok {
+			return id, true
+		}
+
+		return rest, true
+	}
+
+	return "", false
+}
+
+// titleFromFilename derives a search title from a media file path.
+func titleFromFilename(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	// strip directory
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	// strip extension
+	if i := strings.LastIndex(name, "."); i > 0 {
+		name = name[:i]
+	}
+	name = strings.TrimSpace(name)
+
+	return name
+}
+
+// ParsePaging extracts Plex paging parameters. It accepts both header-style
+// values and pre-parsed ints. start is 1-based on the wire and normalized to a
+// 0-based offset; a wire value of 0 is also treated as offset 0.
+func ParsePaging(startRaw, sizeRaw string, defaultSize int) plex.Paging {
+	p := plex.Paging{Start: 0, Size: defaultSize}
+	if startRaw != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(startRaw)); err == nil {
+			p.Start = n - 1
+			if p.Start < 0 {
+				p.Start = 0
+			}
+		}
+	}
+	if sizeRaw != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(sizeRaw)); err == nil && n > 0 {
+			p.Size = n
+		}
+	}
+	if p.Size <= 0 {
+		p.Size = defaultSize
+	}
+
+	return p
+}

@@ -1,0 +1,19 @@
+# Binaries
+/provider-server
+/server
+*.out
+*.test
+
+# Go
+/vendor/
+
+# Local env
+.env
+.env.local
+
+# OS
+.DS_Store
+
+# The PornDB OpenAPI spec (download upstream / generate locally)
+/specs/porndb/porndb-specs.original.json
+/specs/porndb/porndb-specs.fixed.json
