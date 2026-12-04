@@ -562,9 +562,83 @@ func parseSceneName(raw string) sceneName {
 	if len(parts) >= 3 && isSceneDate(parts[1]) {
 		parsed.artist = strings.TrimSpace(parts[0])
 		parsed.title = strings.TrimSpace(strings.Join(parts[2:], " - "))
+
+		return parsed
+	}
+
+	// Plex normalizes punctuation: `Artist - 2026-11-23 - Title` can arrive
+	// as `Artist 2026 11 23 Title`, and a compact `YYYYMMDD` date can lose
+	// its hyphens. Recover artist/title from artist + date + title names.
+	if artist, title, ok := parseNormalizedSceneName(name); ok {
+		parsed.artist = artist
+		parsed.title = title
+
+		return parsed
 	}
 
 	return parsed
+}
+
+// parseNormalizedSceneName recognizes `Artist <date> Title` names where the
+// date is `YYYY-MM-DD`, `YYYYMMDD`, or `YYYY MM DD`, with optional standalone
+// `-` separators left by punctuation normalization. Artist and title must be
+// non-empty. It is called on an already base-name-cleaned string.
+func parseNormalizedSceneName(name string) (artist, title string, ok bool) {
+	fields := strings.Fields(name)
+	tokens := make([]string, 0, len(fields))
+	for _, field := range fields {
+		if field == "-" {
+			continue
+		}
+		tokens = append(tokens, field)
+	}
+
+	for i := 0; i < len(tokens); i++ {
+		dateLen := sceneDateLength(tokens[i:])
+		if dateLen == 0 {
+			continue
+		}
+		if i == 0 {
+			continue
+		}
+
+		artist = strings.TrimSpace(strings.Join(tokens[:i], " "))
+		title = strings.TrimSpace(strings.Join(tokens[i+dateLen:], " "))
+		title = strings.TrimSpace(strings.TrimPrefix(title, "-"))
+		if artist != "" && title != "" {
+			return artist, title, true
+		}
+	}
+
+	return "", "", false
+}
+
+// sceneDateLength returns the number of tokens forming a valid date at the
+// start of tokens, or 0.
+func sceneDateLength(tokens []string) int {
+	if len(tokens) == 0 {
+		return 0
+	}
+	if isSceneDate(tokens[0]) || isCompactSceneDate(tokens[0]) {
+		return 1
+	}
+	if len(tokens) >= 3 && isValidDate(tokens[0], tokens[1], tokens[2]) {
+		return 3
+	}
+
+	return 0
+}
+
+func isCompactSceneDate(s string) bool {
+	_, err := time.Parse("20060102", strings.TrimSpace(s))
+
+	return err == nil
+}
+
+func isValidDate(year, month, day string) bool {
+	_, err := time.Parse("2006-01-02", strings.TrimSpace(year)+"-"+strings.TrimSpace(month)+"-"+strings.TrimSpace(day))
+
+	return err == nil
 }
 
 func artistFromFilename(raw string) string {
@@ -572,6 +646,10 @@ func artistFromFilename(raw string) string {
 	parts := strings.Split(name, " - ")
 	if len(parts) >= 3 && isSceneDate(parts[1]) {
 		return strings.TrimSpace(parts[0])
+	}
+
+	if artist, _, ok := parseNormalizedSceneName(name); ok {
+		return artist
 	}
 
 	if artist := artistFromContainingFolder(raw); artist != "" {
