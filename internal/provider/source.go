@@ -24,19 +24,6 @@ import (
 // without a stable source id are dropped (reported as not found) rather than
 // emitted. No API-specific "slug" fallback is used.
 type SceneSource interface {
-	// Name identifies the source (e.g. "porndb"). Services use it as the
-	// URL path segment when the provider is mounted at a prefix.
-	Name() string
-
-	// Identifier is the Plex provider identifier (GUID scheme) supplied by
-	// this source, e.g. "tv.plex.agents.custom.fansforyou.porndb". It MUST be
-	// non-empty.
-	Identifier() string
-
-	// Title is the human-readable Plex provider title supplied by this
-	// source. It MUST be non-empty.
-	Title() string
-
 	// SearchScenes searches for scenes matching q. found is true when at
 	// least one scene was returned.
 	SearchScenes(ctx context.Context, q scene.SearchQuery) (result scene.SearchResult, found bool, err error)

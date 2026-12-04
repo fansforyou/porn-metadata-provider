@@ -12,12 +12,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
-
-const httpTimeout = 5 * time.Second
 
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -279,19 +276,6 @@ var _ = Describe("Source", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(found).To(BeFalse())
 			Expect(buf.String()).To(ContainSubstring("dropping scene with missing id"))
-		})
-	})
-
-	Describe("identity", func() {
-		It("names itself and uses the Plex provider identifier", func() {
-			oapiClient, err := BuildOAPIClient(http.DefaultClient, httpTimeout, "https://api.theporndb.net", "test-token")
-			Expect(err).ToNot(HaveOccurred())
-
-			src := NewSource(testLogger(), oapiClient)
-
-			Expect(src.Name()).To(Equal("porndb"))
-			Expect(src.Identifier()).To(Equal(provider.ProviderIdentifier("porndb")))
-			Expect(src.Title()).NotTo(BeEmpty())
 		})
 	})
 })

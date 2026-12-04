@@ -35,53 +35,28 @@ func mustURL(raw string) *url.URL {
 // --- fake source -----------------------------------------------------------
 
 const (
-	testIdentifier = "tv.plex.agents.custom.test"
-	testTitle      = "Test Provider"
+	testSlug  = "test"
+	testTitle = "Test Provider"
 )
 
-// newTestService constructs a Service from source (which supplies identity).
+var testIdentifier = ProviderIdentifier(testSlug)
+
+// newTestService constructs a Service with the default test identity.
 func newTestService(source SceneSource, opts ...Option) *Service {
-	return NewService(source, opts...)
+	return NewService(testSlug, testTitle, source, opts...)
 }
 
 type fakeSource struct {
-	name       string
-	identifier string
-	title      string
-	scenes     []scene.Scene
-	found      bool
-	err        error
-	lastQuery  scene.SearchQuery
-	queries    []scene.SearchQuery
-	total      int
-	gotID      string
-	byID       *scene.Scene
-	idFound    bool
-	idErr      error
-}
-
-func (f *fakeSource) Name() string {
-	if f.name != "" {
-		return f.name
-	}
-
-	return "test"
-}
-
-func (f *fakeSource) Identifier() string {
-	if f.identifier != "" {
-		return f.identifier
-	}
-
-	return testIdentifier
-}
-
-func (f *fakeSource) Title() string {
-	if f.title != "" {
-		return f.title
-	}
-
-	return testTitle
+	scenes    []scene.Scene
+	found     bool
+	err       error
+	lastQuery scene.SearchQuery
+	queries   []scene.SearchQuery
+	total     int
+	gotID     string
+	byID      *scene.Scene
+	idFound   bool
+	idErr     error
 }
 
 func (f *fakeSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
@@ -120,10 +95,6 @@ type pagedSource struct {
 	scenes  []scene.Scene
 	queries []scene.SearchQuery
 }
-
-func (p *pagedSource) Name() string       { return "paged" }
-func (p *pagedSource) Identifier() string { return testIdentifier }
-func (p *pagedSource) Title() string      { return testTitle }
 
 func (p *pagedSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
 	p.queries = append(p.queries, q)
@@ -762,15 +733,15 @@ var _ = Describe("ProviderIdentifier", func() {
 
 var _ = Describe("NewService", func() {
 	It("rejects a nil source", func() {
-		Expect(func() { NewService(nil) }).To(Panic())
+		Expect(func() { NewService("test", "Title", nil) }).To(Panic())
 	})
 
-	It("rejects an empty identifier", func() {
-		Expect(func() { NewService(&fakeSource{identifier: " "}) }).To(Panic())
+	It("rejects an empty slug", func() {
+		Expect(func() { NewService(" ", "Title", &fakeSource{}) }).To(Panic())
 	})
 
 	It("rejects an empty title", func() {
-		Expect(func() { NewService(&fakeSource{title: " "}) }).To(Panic())
+		Expect(func() { NewService("test", " ", &fakeSource{}) }).To(Panic())
 	})
 })
 
@@ -1015,18 +986,17 @@ var _ = Describe("HTTP handler", func() {
 	})
 
 	DescribeTable("mounts multiple providers on one listener",
-		func(base, id, title, guid, sceneTitle string) {
+		func(slug, title, guid, sceneTitle string) {
 			sc := scene.Scene{GUID: guid, Title: sceneTitle}
 			src := &fakeSource{
-				name:       strings.TrimPrefix(base, "/"),
-				identifier: id,
-				title:      title,
-				found:      true,
-				scenes:     []scene.Scene{sc},
-				idFound:    true,
-				byID:       &sc,
+				found:   true,
+				scenes:  []scene.Scene{sc},
+				idFound: true,
+				byID:    &sc,
 			}
-			svc := NewService(src)
+			svc := NewService(slug, title, src)
+			base := "/" + slug
+			id := ProviderIdentifier(slug)
 			Expect(svc.BasePath()).To(Equal(base))
 			handler := NewHTTPHandler([]*Service{svc}, nil)
 
@@ -1074,7 +1044,7 @@ var _ = Describe("HTTP handler", func() {
 			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base+wantKey, nil))
 			Expect(rec.Code).To(Equal(http.StatusOK))
 		},
-		Entry("provider one", "/one", "tv.plex.agents.custom.one", "Provider One", "a", "One scene"),
-		Entry("provider two", "/two", "tv.plex.agents.custom.two", "Provider Two", "b", "Two scene"),
+		Entry("provider one", "one", "Provider One", "a", "One scene"),
+		Entry("provider two", "two", "Provider Two", "b", "Two scene"),
 	)
 })
