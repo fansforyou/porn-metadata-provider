@@ -1,0 +1,27 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - nlreturn
+    - cyclop
+    - gocognit
+  settings:
+    cyclop:
+      max-complexity: 10
+      package-average: 0
+    gocognit:
+      min-complexity: 15
+    nlreturn:
+      block-size: 1
+  exclusions:
+    generated: lax
+    rules:
+      # tests are not held to blank-line-before-return / complexity rules
+      - path: _test\.go$
+        linters:
+          - nlreturn
+          - cyclop
+          - gocognit
+        text: ".*"
+    # generated oas_*_gen.go are auto-detected via `generated: lax`
