@@ -131,7 +131,7 @@ To regenerate after an upstream spec change:
 2. `make generate` regenerates the `ogen` client from that fixed file.
 
 `make regenerate` runs both steps together. Generated code lives in
-`internal/provider/porndb` (`oas_*_gen.go`) and is committed. Run
+`internal/provider/porndb/openapi` (`oas_*_gen.go`) and is committed. Run
 `make verify-generated` to check that the committed code still matches the
 repaired spec.
 
@@ -141,8 +141,8 @@ repaired spec.
 - `internal/provider` — **`SceneSource` interface** (not-found first class:
   `(result, found, error)`), `Chain` (try multiple sources, first match wins),
   Plex match/metadata mapping, HTTP handlers
-- `internal/provider/porndb` — PornDB-specific code: generated The PornDB API
-  client (`oas_*_gen.go`, ogen) + `PornDBSource`
+- `internal/provider/porndb` — PornDB-specific code: `Source` plus the
+  generated The PornDB API client in `internal/provider/porndb/openapi`
 - `internal/plex` — Plex Media Provider data model
 - `cmd/server` — entrypoint
 

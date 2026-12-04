@@ -87,7 +87,11 @@ func (c Chain) Title() string {
 // SearchScenes implements SceneSource, returning the first source's found
 // result.
 func (c Chain) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
-	var firstErr error
+	var (
+		firstErr   error
+		firstRes   scene.SearchResult
+		haveResult bool
+	)
 	for _, src := range c {
 		res, found, err := src.SearchScenes(ctx, q)
 		if err != nil {
@@ -100,12 +104,19 @@ func (c Chain) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.Sea
 		if found {
 			return res, true, nil
 		}
+		if !haveResult {
+			// Preserve known totals for empty pages (e.g. deep paging) so a
+			// single-source chain does not turn a valid empty page into a
+			// total-less "no match".
+			firstRes = res
+			haveResult = true
+		}
 	}
 	if firstErr != nil {
 		return scene.SearchResult{}, false, firstErr
 	}
 
-	return scene.SearchResult{}, false, nil
+	return firstRes, false, nil
 }
 
 // GetSceneByID implements SceneSource, returning the first source's found

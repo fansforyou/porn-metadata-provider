@@ -39,7 +39,7 @@ To check that committed generated code still matches the repaired spec,
 run `make verify-generated`; it regenerates into a temporary directory and
 diffs the result.
 
-Generated client code (`internal/provider/porndb/oas_*_gen.go`) is committed;
+Generated client code (`internal/provider/porndb/openapi/oas_*_gen.go`) is committed;
 the downloaded and fixed specs are not.
 
 ## What's broken upstream
@@ -84,5 +84,5 @@ Everything else (all `$ref`s resolve; no other duplicate parameters) validates.
 ```bash
 curl -fsSL 'https://api.theporndb.net/specs?openapi.json' -o specs/porndb/porndb-specs.original.json
 go run ./scripts/fixporndbspec specs/porndb/porndb-specs.original.json specs/porndb/porndb-specs.fixed.json
-go tool ogen -clean -package porndb -target internal/provider/porndb specs/porndb/porndb-specs.fixed.json
+go tool ogen -clean -package openapi -target internal/provider/porndb/openapi specs/porndb/porndb-specs.fixed.json
 ```

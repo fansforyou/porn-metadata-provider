@@ -22,27 +22,24 @@ func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelInfo}))
 }
 
-func newMockPornDB(handler http.HandlerFunc) *PornDBSource {
+func newMockPornDB(handler http.HandlerFunc) *Source {
 	GinkgoHelper()
 
 	return newMockPornDBWithLogger(testLogger(), handler)
 }
 
-func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *PornDBSource {
+func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *Source {
 	GinkgoHelper()
 	srv := httptest.NewServer(handler)
 	DeferCleanup(srv.Close)
 
-	c, err := NewClient(srv.URL, bearerSource{token: "test-token"})
-	Expect(err).NotTo(HaveOccurred())
-
-	src, err := NewPornDBSourceWithClient(c, logger)
+	src, err := NewSourceWithHTTPClient(srv.URL, "test-token", &http.Client{}, logger)
 	Expect(err).NotTo(HaveOccurred())
 
 	return src
 }
 
-var _ = Describe("PornDBSource", func() {
+var _ = Describe("Source", func() {
 	Describe("SearchScenes", func() {
 		It("caps per_page and forwards the page", func() {
 			var gotPerPage, gotPage string
@@ -235,7 +232,7 @@ var _ = Describe("PornDBSource", func() {
 			}))
 			DeferCleanup(srv.Close)
 
-			src, err := NewPornDBSource(srv.URL, "tok", testLogger())
+			src, err := NewSource(srv.URL, "tok", testLogger())
 			Expect(err).NotTo(HaveOccurred())
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
@@ -251,9 +248,7 @@ var _ = Describe("PornDBSource", func() {
 			}))
 			DeferCleanup(srv.Close)
 
-			c, err := NewClient(srv.URL, bearerSource{token: "tok"})
-			Expect(err).NotTo(HaveOccurred())
-			src, err := NewPornDBSourceWithClient(c, testLogger())
+			src, err := NewSourceWithHTTPClient(srv.URL, "tok", &http.Client{}, testLogger())
 			Expect(err).NotTo(HaveOccurred())
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
@@ -278,9 +273,12 @@ var _ = Describe("PornDBSource", func() {
 
 	Describe("identity", func() {
 		It("names itself and uses the Plex provider identifier", func() {
-			c, err := NewClient("https://api.theporndb.net", bearerSource{token: "test-token"})
-			Expect(err).NotTo(HaveOccurred())
-			src, err := NewPornDBSourceWithClient(c, testLogger())
+			src, err := NewSourceWithHTTPClient(
+				"https://api.theporndb.net",
+				"test-token",
+				http.DefaultClient,
+				testLogger(),
+			)
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(src.Name()).To(Equal("porndb"))
@@ -290,21 +288,28 @@ var _ = Describe("PornDBSource", func() {
 	})
 
 	Describe("construction", func() {
-		It("requires a logger for NewPornDBSource", func() {
-			_, err := NewPornDBSource("https://api.theporndb.net", "tok", nil)
+		It("requires a logger for NewSource", func() {
+			_, err := NewSource("https://api.theporndb.net", "tok", nil)
 			Expect(err).To(HaveOccurred())
 		})
 
-		It("requires a logger for NewPornDBSourceWithClient", func() {
-			c, err := NewClient("https://api.theporndb.net", bearerSource{token: "tok"})
-			Expect(err).NotTo(HaveOccurred())
-
-			_, err = NewPornDBSourceWithClient(c, nil)
+		It("requires a logger for NewSourceWithHTTPClient", func() {
+			_, err := NewSourceWithHTTPClient(
+				"https://api.theporndb.net",
+				"tok",
+				http.DefaultClient,
+				nil,
+			)
 			Expect(err).To(HaveOccurred())
 		})
 
-		It("requires a client for NewPornDBSourceWithClient", func() {
-			_, err := NewPornDBSourceWithClient(nil, testLogger())
+		It("requires a client for NewSourceWithHTTPClient", func() {
+			_, err := NewSourceWithHTTPClient(
+				"https://api.theporndb.net",
+				"tok",
+				nil,
+				testLogger(),
+			)
 			Expect(err).To(HaveOccurred())
 		})
 	})

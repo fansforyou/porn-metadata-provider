@@ -12,7 +12,10 @@ import (
 	"strings"
 	"time"
 
+	ht "github.com/ogen-go/ogen/http"
+
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
 
@@ -22,62 +25,108 @@ const (
 	httpTimeout = 30 * time.Second
 )
 
-// PornDBSource is a SceneSource backed by The PornDB API (api.theporndb.net).
-type PornDBSource struct {
-	client *Client
+// Source is a SceneSource backed by The PornDB API (api.theporndb.net).
+type Source struct {
+	client *openapi.Client
 	name   string
 	logger *slog.Logger
 }
 
-// NewPornDBSource constructs a PornDBSource.
+// ClientOption configures the source's underlying generated API client.
+type ClientOption func(*clientOptions)
+
+type clientOptions struct {
+	httpClient ht.Client
+	ogen       []openapi.ClientOption
+}
+
+// WithHTTPClient sets the HTTP client used for API requests. The source still
+// applies its own timeout and 404 normalization on top, so a supplied client
+// cannot silently drop them.
+func WithHTTPClient(client ht.Client) ClientOption {
+	return func(cfg *clientOptions) {
+		if client != nil {
+			cfg.httpClient = client
+		}
+	}
+}
+
+// WithClientOptions forwards options to the generated ogen client.
+func WithClientOptions(opts ...openapi.ClientOption) ClientOption {
+	return func(cfg *clientOptions) {
+		cfg.ogen = append(cfg.ogen, opts...)
+	}
+}
+
+// NewSource constructs a Source using the default HTTP client.
 //
 // baseURL is the API root (e.g. https://api.theporndb.net); token is a
 // The PornDB API token sent as "Authorization: Bearer <token>"; logger
 // receives info-level diagnostics and must be non-nil.
-func NewPornDBSource(baseURL, token string, logger *slog.Logger, opts ...ClientOption) (*PornDBSource, error) {
+func NewSource(baseURL, token string, logger *slog.Logger, opts ...ClientOption) (*Source, error) {
+	return newSource(baseURL, token, http.DefaultClient, logger, opts...)
+}
+
+// NewSourceWithHTTPClient constructs a Source using the supplied HTTP client.
+// The source applies its own timeout and 404 normalization to it. logger must
+// be non-nil.
+func NewSourceWithHTTPClient(
+	baseURL, token string,
+	client ht.Client,
+	logger *slog.Logger,
+	opts ...ClientOption,
+) (*Source, error) {
+	if client == nil {
+		return nil, errors.New("porndb: client is required")
+	}
+
+	return newSource(baseURL, token, client, logger, opts...)
+}
+
+func newSource(baseURL, token string, client ht.Client, logger *slog.Logger, opts ...ClientOption) (*Source, error) {
 	if logger == nil {
 		return nil, errors.New("porndb: logger is required")
 	}
 
-	sec := bearerSource{token: token}
-	// Apply the source's HTTP guarantees to whichever client the options
-	// selected, so a caller-supplied client cannot silently drop the timeout
-	// or the 404 normalization.
-	opts = append(opts, withClientGuard(httpTimeout))
-	c, err := NewClient(baseURL, sec, opts...)
+	cfg := clientOptions{httpClient: client}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	if cfg.httpClient == nil {
+		cfg.httpClient = http.DefaultClient
+	}
+
+	ogenOpts := make([]openapi.ClientOption, 0, len(cfg.ogen)+1)
+	ogenOpts = append(ogenOpts, cfg.ogen...)
+	ogenOpts = append(ogenOpts, openapi.WithClient(guardedHTTPClient(cfg.httpClient, httpTimeout)))
+
+	c, err := openapi.NewClient(baseURL, bearerSource{token: token}, ogenOpts...)
 	if err != nil {
 		return nil, err
 	}
 
-	return &PornDBSource{client: c, name: sourceName, logger: logger}, nil
+	return &Source{client: c, name: sourceName, logger: logger}, nil
 }
 
-// withClientGuard applies the source's HTTP guarantees to whichever client the
-// preceding options selected. It runs last so a caller-supplied client cannot
-// silently drop them.
-func withClientGuard(timeout time.Duration) ClientOption {
-	return optionFunc[clientConfig](func(cfg *clientConfig) {
-		if cfg.Client == nil {
-			cfg.Client = http.DefaultClient
+// guardedHTTPClient applies the source's timeout and 404 normalization to
+// client. An *http.Client is cloned so the caller's value is not mutated.
+func guardedHTTPClient(client ht.Client, timeout time.Duration) ht.Client {
+	if hc, ok := client.(*http.Client); ok {
+		if hc == nil {
+			hc = http.DefaultClient
 		}
-		if hc, ok := cfg.Client.(*http.Client); ok {
-			if hc == nil {
-				hc = http.DefaultClient
-			}
-			clone := *hc
-			clone.Timeout = timeout
-			base := clone.Transport
-			if base == nil {
-				base = http.DefaultTransport
-			}
-			clone.Transport = notFoundTransport{base: base}
-			cfg.Client = &clone
-
-			return
+		clone := *hc
+		clone.Timeout = timeout
+		base := clone.Transport
+		if base == nil {
+			base = http.DefaultTransport
 		}
+		clone.Transport = notFoundTransport{base: base}
 
-		cfg.Client = guardedClient{base: cfg.Client, timeout: timeout}
-	})
+		return &clone
+	}
+
+	return guardedClient{base: client, timeout: timeout}
 }
 
 // guardedClient adds a timeout and 404 normalization to an http client that is
@@ -165,53 +214,33 @@ func normalizeNotFound(resp *http.Response) {
 	}
 }
 
-// NewPornDBSourceWithClient constructs a PornDBSource from an existing client
-// (useful for tests pointing at a mock server). The source's HTTP timeout and
-// 404 normalization are applied to a copy of the client. logger must be
-// non-nil.
-func NewPornDBSourceWithClient(c *Client, logger *slog.Logger) (*PornDBSource, error) {
-	if logger == nil {
-		return nil, errors.New("porndb: logger is required")
-	}
-	if c == nil {
-		return nil, errors.New("porndb: client is required")
-	}
-
-	clone := *c
-	cfg := clone.cfg
-	withClientGuard(httpTimeout).applyClient(&cfg)
-	clone.cfg = cfg
-
-	return &PornDBSource{client: &clone, name: sourceName, logger: logger}, nil
-}
-
 // bearerSource supplies the "sanctum" security scheme.
 type bearerSource struct {
 	token string
 }
 
 // Sanctum implements SecuritySource.
-func (b bearerSource) Sanctum(_ context.Context, _ OperationName) (Sanctum, error) {
+func (b bearerSource) Sanctum(_ context.Context, _ openapi.OperationName) (openapi.Sanctum, error) {
 	token := strings.TrimSpace(b.token)
 	auth := token
 	if token != "" && !strings.HasPrefix(strings.ToLower(token), "bearer ") {
 		auth = "Bearer " + token
 	}
 
-	return Sanctum{APIKey: auth}, nil
+	return openapi.Sanctum{APIKey: auth}, nil
 }
 
 // Name implements SceneSource.
-func (s *PornDBSource) Name() string { return s.name }
+func (s *Source) Name() string { return s.name }
 
 // Identifier implements SceneSource.
-func (s *PornDBSource) Identifier() string { return provider.ProviderIdentifier(s.name) }
+func (s *Source) Identifier() string { return provider.ProviderIdentifier(s.name) }
 
 // Title implements SceneSource.
-func (s *PornDBSource) Title() string { return sourceTitle }
+func (s *Source) Title() string { return sourceTitle }
 
 // SearchScenes implements SceneSource.
-func (s *PornDBSource) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
 	params := searchScenesParams(q)
 
 	s.logger.Debug("porndb: searching scenes",
@@ -266,25 +295,25 @@ func searchResultTitles(result scene.SearchResult) []string {
 	return titles
 }
 
-func searchScenesParams(q scene.SearchQuery) SearchScenesParams {
-	params := SearchScenesParams{}
+func searchScenesParams(q scene.SearchQuery) openapi.SearchScenesParams {
+	params := openapi.SearchScenesParams{}
 	if title := strings.TrimSpace(q.Title); title != "" {
-		params.Q = NewOptString(title)
+		params.Q = openapi.NewOptString(title)
 	}
 	if q.Year > 0 {
-		params.Year = NewOptInt(q.Year)
+		params.Year = openapi.NewOptInt(q.Year)
 	}
 	if q.Limit > 0 {
-		params.PerPage = NewOptInt(min(q.Limit, provider.MaxPageSize))
+		params.PerPage = openapi.NewOptInt(min(q.Limit, provider.MaxPageSize))
 	}
 	if q.Page > 0 {
-		params.Page = NewOptInt(q.Page)
+		params.Page = openapi.NewOptInt(q.Page)
 	}
 
 	return params
 }
 
-func buildSearchResult(ok *SearchScenesOK, logger *slog.Logger) scene.SearchResult {
+func buildSearchResult(ok *openapi.SearchScenesOK, logger *slog.Logger) scene.SearchResult {
 	out := scene.SearchResult{Scenes: make([]scene.Scene, 0, len(ok.Data))}
 	for i := range ok.Data {
 		sc := mapSceneResource(ok.Data[i])
@@ -311,19 +340,19 @@ func buildSearchResult(ok *SearchScenesOK, logger *slog.Logger) scene.SearchResu
 
 // GetSceneByID implements SceneSource. The identifier may be a The PornDB
 // UUID, slug, or numeric/site id.
-func (s *PornDBSource) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool, error) {
+func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return scene.Scene{}, false, nil
 	}
 	s.logger.Debug("porndb: getting scene", "identifier", id)
-	res, err := s.client.GetScene(ctx, GetSceneParams{Identifier: id})
+	res, err := s.client.GetScene(ctx, openapi.GetSceneParams{Identifier: id})
 	if err != nil {
 		s.logger.Debug("porndb: get scene failed", "identifier", id, "err", err)
 
 		return scene.Scene{}, false, err
 	}
-	ok, isOK := res.(*GetSceneOK)
+	ok, isOK := res.(*openapi.GetSceneOK)
 	if !isOK || ok == nil {
 		s.logger.Debug("porndb: scene not found", "identifier", id)
 
@@ -354,7 +383,7 @@ func (s *PornDBSource) GetSceneByID(ctx context.Context, id string) (scene.Scene
 	return sc, true, nil
 }
 
-func mapSceneResource(r SceneResource) scene.Scene {
+func mapSceneResource(r openapi.SceneResource) scene.Scene {
 	sc := scene.Scene{
 		GUID:           optStr(r.ID),
 		Title:          optStr(r.Title),
@@ -384,11 +413,11 @@ func mapSceneResource(r SceneResource) scene.Scene {
 	return sc
 }
 
-func mapSite(s SiteResource) *scene.Site {
+func mapSite(s openapi.SiteResource) *scene.Site {
 	return &scene.Site{Name: optStr(s.Name)}
 }
 
-func mapPerformers(in []PerformerResource) []scene.Performer {
+func mapPerformers(in []openapi.PerformerResource) []scene.Performer {
 	var out []scene.Performer
 	for _, p := range in {
 		name := optStr(p.Name)
@@ -409,7 +438,7 @@ func mapPerformers(in []PerformerResource) []scene.Performer {
 	return out
 }
 
-func mapTagNames(in []TagResource) []string {
+func mapTagNames(in []openapi.TagResource) []string {
 	var out []string
 	for _, t := range in {
 		if name := optStr(t.Name); name != "" {
@@ -420,7 +449,7 @@ func mapTagNames(in []TagResource) []string {
 	return out
 }
 
-func mapDirectors(in []DirectorResource) []scene.Person {
+func mapDirectors(in []openapi.DirectorResource) []scene.Person {
 	var out []scene.Person
 	for _, d := range in {
 		if name := optStr(d.Name); name != "" {
@@ -431,7 +460,7 @@ func mapDirectors(in []DirectorResource) []scene.Person {
 	return out
 }
 
-func bestPoster(r SceneResource) string {
+func bestPoster(r openapi.SceneResource) string {
 	if v := optNilStr(r.PosterImage); v != "" {
 		return v
 	}
@@ -451,7 +480,7 @@ func bestPoster(r SceneResource) string {
 	return bestBackground(r)
 }
 
-func bestBackground(r SceneResource) string {
+func bestBackground(r openapi.SceneResource) string {
 	if b, ok := r.Background.Get(); ok {
 		if v := firstNonEmpty(optNilStr(b.Full), optNilStr(b.Large), optNilStr(b.Medium), optNilStr(b.Small)); v != "" {
 			return v
@@ -467,7 +496,7 @@ func bestBackground(r SceneResource) string {
 	return ""
 }
 
-func bestBackImage(r SceneResource) string {
+func bestBackImage(r openapi.SceneResource) string {
 	if v := optNilStr(r.BackImage); v != "" {
 		return v
 	}
@@ -478,7 +507,7 @@ func bestBackImage(r SceneResource) string {
 	return ""
 }
 
-func extraImages(r SceneResource) []string {
+func extraImages(r openapi.SceneResource) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(u string) {
@@ -568,7 +597,7 @@ func stringValue(p *string) string {
 	return *p
 }
 
-func optStr(o OptString) string {
+func optStr(o openapi.OptString) string {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -576,7 +605,7 @@ func optStr(o OptString) string {
 	return ""
 }
 
-func optNilStr(o OptNilString) string {
+func optNilStr(o openapi.OptNilString) string {
 	if v, ok := o.Get(); ok && !o.Null {
 		return v
 	}

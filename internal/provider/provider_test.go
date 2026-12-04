@@ -326,6 +326,15 @@ var _ = Describe("Chain", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(found).To(BeFalse())
 		})
+
+		It("preserves a known total when every source misses", func() {
+			chain := Chain{&fakeSource{total: 42}, &fakeSource{}}
+
+			res, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeFalse())
+			Expect(res.Total).To(Equal(42))
+		})
 	})
 
 	Describe("GetSceneByID", func() {
@@ -708,6 +717,19 @@ var _ = Describe("Match", func() {
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(src.queries).To(HaveLen(1))
+				Expect(mc.Size).To(BeZero())
+				Expect(mc.TotalSize).To(Equal(45))
+				Expect(mc.Offset).To(Equal(45))
+			})
+
+			It("preserves the total through a chain", func() {
+				chained := newTestService(Chain{src})
+				mc, err := chained.Match(
+					context.Background(),
+					plex.MatchRequest{Type: 1, Title: "x", Year: 2021, Manual: 1},
+					plex.Paging{Start: 60, Size: 10},
+				)
+				Expect(err).NotTo(HaveOccurred())
 				Expect(mc.Size).To(BeZero())
 				Expect(mc.TotalSize).To(Equal(45))
 				Expect(mc.Offset).To(Equal(45))

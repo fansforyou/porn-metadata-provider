@@ -44,7 +44,7 @@ func main() {
 		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
 	}
 
-	source, err := porndb.NewPornDBSource(baseURL, token, logger)
+	source, err := porndb.NewSource(baseURL, token, logger)
 	if err != nil {
 		logger.Error("failed to construct PornDB client", "err", err)
 		os.Exit(1)
