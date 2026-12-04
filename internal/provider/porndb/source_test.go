@@ -7,16 +7,17 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
-	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
+
+const httpTimeout = 5 * time.Second
 
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -33,10 +34,16 @@ func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *Sou
 	srv := httptest.NewServer(handler)
 	DeferCleanup(srv.Close)
 
-	src, err := NewSourceWithHTTPClient(srv.URL, "test-token", &http.Client{}, logger)
-	Expect(err).NotTo(HaveOccurred())
+	oapiClient, err := buildOAPIClient(srv)
+	Expect(err).ToNot(HaveOccurred())
 
-	return src
+	return NewSource(logger, oapiClient)
+}
+
+func buildOAPIClient(srv *httptest.Server) (*openapi.Client, error) {
+	GinkgoHelper()
+
+	return BuildOAPIClient(http.DefaultClient, 5*time.Second, srv.URL, "test-token")
 }
 
 var _ = Describe("Source", func() {
@@ -232,8 +239,10 @@ var _ = Describe("Source", func() {
 			}))
 			DeferCleanup(srv.Close)
 
-			src, err := NewSource(srv.URL, "tok", testLogger())
-			Expect(err).NotTo(HaveOccurred())
+			oapiClient, err := buildOAPIClient(srv)
+			Expect(err).ToNot(HaveOccurred())
+
+			src := NewSource(testLogger(), oapiClient)
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
 			Expect(err).NotTo(HaveOccurred())
@@ -248,8 +257,10 @@ var _ = Describe("Source", func() {
 			}))
 			DeferCleanup(srv.Close)
 
-			src, err := NewSourceWithHTTPClient(srv.URL, "tok", &http.Client{}, testLogger())
-			Expect(err).NotTo(HaveOccurred())
+			oapiClient, err := buildOAPIClient(srv)
+			Expect(err).ToNot(HaveOccurred())
+
+			src := NewSource(testLogger(), oapiClient)
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
 			Expect(err).NotTo(HaveOccurred())
@@ -273,102 +284,14 @@ var _ = Describe("Source", func() {
 
 	Describe("identity", func() {
 		It("names itself and uses the Plex provider identifier", func() {
-			src, err := NewSourceWithHTTPClient(
-				"https://api.theporndb.net",
-				"test-token",
-				http.DefaultClient,
-				testLogger(),
-			)
-			Expect(err).NotTo(HaveOccurred())
+			oapiClient, err := BuildOAPIClient(http.DefaultClient, httpTimeout, "https://api.theporndb.net", "test-token")
+			Expect(err).ToNot(HaveOccurred())
+
+			src := NewSource(testLogger(), oapiClient)
 
 			Expect(src.Name()).To(Equal("porndb"))
 			Expect(src.Identifier()).To(Equal(provider.ProviderIdentifier("porndb")))
 			Expect(src.Title()).NotTo(BeEmpty())
 		})
 	})
-
-	Describe("construction", func() {
-		It("requires a logger for NewSource", func() {
-			_, err := NewSource("https://api.theporndb.net", "tok", nil)
-			Expect(err).To(HaveOccurred())
-		})
-
-		It("requires a logger for NewSourceWithHTTPClient", func() {
-			_, err := NewSourceWithHTTPClient(
-				"https://api.theporndb.net",
-				"tok",
-				http.DefaultClient,
-				nil,
-			)
-			Expect(err).To(HaveOccurred())
-		})
-
-		It("requires a client for NewSourceWithHTTPClient", func() {
-			_, err := NewSourceWithHTTPClient(
-				"https://api.theporndb.net",
-				"tok",
-				nil,
-				testLogger(),
-			)
-			Expect(err).To(HaveOccurred())
-		})
-	})
-
-	Describe("normalizeNotFound", func() {
-		It("rewrites the body and clears stale encoding headers", func() {
-			resp := &http.Response{
-				StatusCode: http.StatusNotFound,
-				Header: http.Header{
-					"Content-Encoding": []string{"gzip"},
-					"Content-Length":   []string{"999"},
-					"Content-Type":     []string{"text/plain"},
-				},
-				Body: io.NopCloser(strings.NewReader("not found")),
-			}
-
-			normalizeNotFound(resp)
-
-			body, err := io.ReadAll(resp.Body)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(string(body)).To(Equal(`{"message":"not found"}`))
-			Expect(resp.Header.Get("Content-Encoding")).To(BeEmpty())
-			Expect(resp.Header.Get("Content-Type")).To(Equal("application/json"))
-			Expect(resp.Header.Get("Content-Length")).To(Equal(strconv.Itoa(len(body))))
-			Expect(resp.ContentLength).To(Equal(int64(len(body))))
-		})
-
-		It("leaves non-404 responses untouched", func() {
-			resp := &http.Response{
-				StatusCode: http.StatusOK,
-				Header:     http.Header{"Content-Type": []string{"text/plain"}},
-				Body:       io.NopCloser(strings.NewReader("ok")),
-			}
-
-			normalizeNotFound(resp)
-
-			body, err := io.ReadAll(resp.Body)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(string(body)).To(Equal("ok"))
-			Expect(resp.Header.Get("Content-Type")).To(Equal("text/plain"))
-		})
-	})
-
-	DescribeTable("urlPtr",
-		func(in, want string) {
-			got := urlPtr(in)
-			if want == "" {
-				Expect(got).To(BeNil())
-
-				return
-			}
-			Expect(got).NotTo(BeNil())
-			Expect(got.String()).To(Equal(want))
-		},
-		Entry("empty", "", ""),
-		Entry("relative path", "/images/poster.jpg", ""),
-		Entry("no host", "mailto:test@example.com", ""),
-		Entry("invalid URL", "://not a url", ""),
-		Entry("absolute https", "https://example.com/poster.jpg", "https://example.com/poster.jpg"),
-		Entry("absolute http with query", "http://example.com/a?b=c", "http://example.com/a?b=c"),
-	)
 })

@@ -274,13 +274,6 @@ type Handler interface {
 	//
 	// GET /user/leaderboard
 	R640f24e347f94aa2c1088f662c13a704(ctx context.Context) (*R640f24e347f94aa2c1088f662c13a704OK, error)
-	// R792040006dcd269ab07b10ba86a2db59 implements 792040006dcd269ab07b10ba86a2db59 operation.
-	//
-	// Requires an API token. Returns scenes from your favourite performers and sites over the last 7 days,
-	// grouped by day. Responses are cached for 1 hour.
-	//
-	// GET /feed
-	R792040006dcd269ab07b10ba86a2db59(ctx context.Context) ([]R792040006dcd269ab07b10ba86a2db59OKItem, error)
 	// SearchJav implements searchJav operation.
 	//
 	// List/Search Jav.

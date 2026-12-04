@@ -79,7 +79,6 @@ var operationRolesSanctum = map[string][]string{
 	ListTagsOperation:                          []string{},
 	MeOperation:                                []string{},
 	R640f24e347f94aa2c1088f662c13a704Operation: []string{},
-	R792040006dcd269ab07b10ba86a2db59Operation: []string{},
 	SearchJavOperation:                         []string{},
 	SearchMoviesOperation:                      []string{},
 	SearchScenesOperation:                      []string{},

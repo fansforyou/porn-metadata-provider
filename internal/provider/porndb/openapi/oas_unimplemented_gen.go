@@ -410,16 +410,6 @@ func (UnimplementedHandler) R640f24e347f94aa2c1088f662c13a704(ctx context.Contex
 	return r, ht.ErrNotImplemented
 }
 
-// R792040006dcd269ab07b10ba86a2db59 implements 792040006dcd269ab07b10ba86a2db59 operation.
-//
-// Requires an API token. Returns scenes from your favourite performers and sites over the last 7 days,
-// grouped by day. Responses are cached for 1 hour.
-//
-// GET /feed
-func (UnimplementedHandler) R792040006dcd269ab07b10ba86a2db59(ctx context.Context) (r []R792040006dcd269ab07b10ba86a2db59OKItem, _ error) {
-	return r, ht.ErrNotImplemented
-}
-
 // SearchJav implements searchJav operation.
 //
 // List/Search Jav.

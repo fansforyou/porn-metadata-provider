@@ -1016,23 +1016,6 @@ func encodeR640f24e347f94aa2c1088f662c13a704Response(response *R640f24e347f94aa2
 	return nil
 }
 
-func encodeR792040006dcd269ab07b10ba86a2db59Response(response []R792040006dcd269ab07b10ba86a2db59OKItem, w http.ResponseWriter, span trace.Span) error {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-
-	e := new(jx.Encoder)
-	e.ArrStart()
-	for _, elem := range response {
-		elem.Encode(e)
-	}
-	e.ArrEnd()
-	if _, err := e.WriteTo(w); err != nil {
-		return errors.Wrap(err, "write")
-	}
-
-	return nil
-}
-
 func encodeSearchJavResponse(response *SearchJavOK, w http.ResponseWriter, span trace.Span) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
