@@ -1,78 +1,56 @@
 package url
 
 import (
-	"strings"
-	"testing"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
-func TestURLPtr(t *testing.T) {
-	tests := []struct {
-		name string
-		raw  string
-		want string
-	}{
-		{name: "absolute URL", raw: "https://cdn.example/image.jpg", want: "https://cdn.example/image.jpg"},
-		{name: "trims surrounding whitespace", raw: "  https://cdn.example/image.jpg  ", want: "https://cdn.example/image.jpg"},
-		{name: "keeps query and fragment", raw: "https://cdn.example/image.jpg?size=large#top", want: "https://cdn.example/image.jpg?size=large#top"},
-		{name: "empty", raw: "", want: ""},
-		{name: "whitespace only", raw: "   ", want: ""},
-		{name: "relative path", raw: "/images/poster.jpg", want: ""},
-		{name: "scheme only", raw: "https://", want: ""},
-		{name: "unparseable", raw: "https://cdn.example/%zz", want: ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := URLPtr(tt.raw)
-			if tt.want == "" {
-				if got != nil {
-					t.Fatalf("URLPtr(%q) = %q, want nil", tt.raw, got)
-				}
+var _ = Describe("URLPtr", func() {
+	DescribeTable("returns a URL or nil",
+		func(raw string, want string) {
+			got := URLPtr(raw)
+			if want == "" {
+				Expect(got).To(BeNil())
 
 				return
 			}
-			if got == nil || got.String() != tt.want {
-				t.Fatalf("URLPtr(%q) = %v, want %q", tt.raw, got, tt.want)
-			}
-		})
-	}
-}
+			Expect(got).NotTo(BeNil())
+			Expect(got.String()).To(Equal(want))
+		},
+		Entry("absolute URL", "https://cdn.example/image.jpg", "https://cdn.example/image.jpg"),
+		Entry("trims surrounding whitespace", "  https://cdn.example/image.jpg  ", "https://cdn.example/image.jpg"),
+		Entry("keeps query and fragment", "https://cdn.example/image.jpg?size=large#top", "https://cdn.example/image.jpg?size=large#top"),
+		Entry("empty", "", ""),
+		Entry("whitespace only", "   ", ""),
+		Entry("relative path", "/images/poster.jpg", ""),
+		Entry("scheme only", "https://", ""),
+		Entry("unparseable", "https://cdn.example/%zz", ""),
+	)
+})
 
-func TestURLPtrChecked(t *testing.T) {
-	tests := []struct {
-		name       string
-		raw        string
-		wantURL    string
-		wantReason string
-	}{
-		{name: "absolute URL", raw: "https://cdn.example/image.jpg", wantURL: "https://cdn.example/image.jpg"},
-		{name: "empty", raw: "", wantReason: "empty"},
-		{name: "whitespace only", raw: "  ", wantReason: "empty"},
-		{name: "relative path", raw: "/images/poster.jpg", wantReason: "not_absolute_url"},
-		{name: "scheme only", raw: "https://", wantReason: "not_absolute_url"},
-		{name: "unparseable", raw: "https://cdn.example/%zz", wantReason: "parse_error: "},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, reason := URLPtrChecked(tt.raw)
-			if tt.wantReason == "parse_error: " {
-				if !strings.HasPrefix(reason, tt.wantReason) {
-					t.Fatalf("URLPtrChecked(%q) reason = %q, want prefix %q", tt.raw, reason, tt.wantReason)
-				}
-			} else if reason != tt.wantReason {
-				t.Fatalf("URLPtrChecked(%q) reason = %q, want %q", tt.raw, reason, tt.wantReason)
-			}
-			if tt.wantReason != "" {
-				if got != nil {
-					t.Fatalf("URLPtrChecked(%q) = %q, want nil", tt.raw, got)
-				}
+var _ = Describe("URLPtrChecked", func() {
+	DescribeTable("reports a reason when no URL is returned",
+		func(raw, wantURL, wantReason string) {
+			got, reason := URLPtrChecked(raw)
+			Expect(reason).To(Equal(wantReason))
+			if wantReason != "" {
+				Expect(got).To(BeNil())
 
 				return
 			}
-			if got == nil || got.String() != tt.wantURL {
-				t.Fatalf("URLPtrChecked(%q) = %v, want %q", tt.raw, got, tt.wantURL)
-			}
-		})
-	}
-}
+			Expect(got).NotTo(BeNil())
+			Expect(got.String()).To(Equal(wantURL))
+		},
+		Entry("absolute URL", "https://cdn.example/image.jpg", "https://cdn.example/image.jpg", ""),
+		Entry("empty", "", "", "empty"),
+		Entry("whitespace only", "  ", "", "empty"),
+		Entry("relative path", "/images/poster.jpg", "", "not_absolute_url"),
+		Entry("scheme only", "https://", "", "not_absolute_url"),
+	)
+
+	It("returns parse errors with a parse_error prefix", func() {
+		got, reason := URLPtrChecked("https://cdn.example/%zz")
+		Expect(got).To(BeNil())
+		Expect(reason).To(HavePrefix("parse_error: "))
+	})
+})

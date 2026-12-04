@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"testing"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
@@ -55,130 +57,94 @@ type classifierSource struct {
 
 func (c *classifierSource) CanMatch(q scene.SearchQuery) bool { return c.canMatch(q) }
 
-func mustRouter(t *testing.T, routes ...Route) *Source {
-	t.Helper()
-
+func mustRouter(routes ...Route) *Source {
 	src, err := NewSource(testLogger(), routes...)
-	if err != nil {
-		t.Fatalf("NewSource() error = %v", err)
-	}
+	Expect(err).NotTo(HaveOccurred())
 
 	return src
 }
 
-func TestSearchScenesRoutesToFirstAcceptingClassifier(t *testing.T) {
-	onlyfans := &classifierSource{
-		fakeSource: &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "of-1"}}, Total: 1}},
-		canMatch:   func(q scene.SearchQuery) bool { return q.Filename == "onlyfans.mp4" },
-	}
-	pmvhaven := &classifierSource{
-		fakeSource: &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pmv-1"}}, Total: 1}},
-		canMatch:   func(q scene.SearchQuery) bool { return q.Filename == "pmv.mp4" },
-	}
-	porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}, Total: 1}}
-	src := mustRouter(t,
-		Route{Name: "onlyfans", Source: onlyfans},
-		Route{Name: "pmvhaven", Source: pmvhaven},
-		Route{Name: "porndb", Source: porndb},
+var _ = Describe("router.Source", func() {
+	It("routes to the first accepting classifier", func() {
+		onlyfans := &classifierSource{
+			fakeSource: &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "of-1"}}, Total: 1}},
+			canMatch:   func(q scene.SearchQuery) bool { return q.Filename == "onlyfans.mp4" },
+		}
+		pmvhaven := &classifierSource{
+			fakeSource: &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pmv-1"}}, Total: 1}},
+			canMatch:   func(q scene.SearchQuery) bool { return q.Filename == "pmv.mp4" },
+		}
+		porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}, Total: 1}}
+		src := mustRouter(
+			Route{Name: "onlyfans", Source: onlyfans},
+			Route{Name: "pmvhaven", Source: pmvhaven},
+			Route{Name: "porndb", Source: porndb},
+		)
+
+		tests := []struct {
+			filename   string
+			wantGUID   string
+			wantSelect *fakeSource
+		}{
+			{filename: "onlyfans.mp4", wantGUID: "onlyfans-of-1", wantSelect: onlyfans.fakeSource},
+			{filename: "pmv.mp4", wantGUID: "pmvhaven-pmv-1", wantSelect: pmvhaven.fakeSource},
+			{filename: "other.mp4", wantGUID: "porndb-pdb-1", wantSelect: porndb},
+		}
+
+		for _, tt := range tests {
+			onlyfans.searches, pmvhaven.searches, porndb.searches = 0, 0, 0
+
+			result, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Filename: tt.filename})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeTrue())
+			Expect(result.Scenes).To(HaveLen(1))
+			Expect(result.Scenes[0].GUID).To(Equal(tt.wantGUID))
+			Expect(tt.wantSelect.searches).To(Equal(1))
+		}
+	})
+
+	It("does not fall through after a classifier claims a file", func() {
+		onlyfans := &classifierSource{fakeSource: &fakeSource{}, canMatch: func(scene.SearchQuery) bool { return true }}
+		porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}}}
+		src := mustRouter(Route{Name: "onlyfans", Source: onlyfans}, Route{Name: "porndb", Source: porndb})
+
+		_, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Filename: "x"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+		Expect(onlyfans.searches).To(Equal(1))
+		Expect(porndb.searches).To(Equal(0))
+	})
+
+	It("routes a prefixed key to the named source", func() {
+		onlyfansScene := scene.Scene{GUID: "Petittits-268440502", Title: "OnlyFans scene"}
+		onlyfans := &fakeSource{idFound: true, byID: &onlyfansScene}
+		porndb := &fakeSource{}
+		src := mustRouter(Route{Name: "onlyfans", Source: onlyfans}, Route{Name: "porndb", Source: porndb})
+
+		sc, found, err := src.GetSceneByID(context.Background(), "onlyfans-Petittits-268440502")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(onlyfans.gotID).To(Equal("Petittits-268440502"))
+		Expect(sc.GUID).To(Equal("onlyfans-Petittits-268440502"))
+		Expect(porndb.gotID).To(BeEmpty())
+	})
+
+	It("propagates source errors", func() {
+		src := mustRouter(Route{Name: "porndb", Source: &fakeSource{searchErr: context.DeadlineExceeded}})
+
+		_, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "x"})
+		Expect(errors.Is(err, context.DeadlineExceeded)).To(BeTrue())
+	})
+
+	DescribeTable("rejects invalid routes",
+		func(routes []Route) {
+			_, err := NewSource(testLogger(), routes...)
+			Expect(err).To(HaveOccurred())
+		},
+		Entry("no routes", nil),
+		Entry("empty name", []Route{{Name: "", Source: &fakeSource{}}}),
+		Entry("unsafe name", []Route{{Name: "only-fans", Source: &fakeSource{}}}),
+		Entry("nil source", []Route{{Name: "porndb"}}),
+		Entry("duplicate", []Route{{Name: "porndb", Source: &fakeSource{}}, {Name: "PornDB", Source: &fakeSource{}}}),
 	)
-
-	tests := []struct {
-		filename   string
-		wantGUID   string
-		wantSelect *fakeSource
-	}{
-		{filename: "onlyfans.mp4", wantGUID: "onlyfans-of-1", wantSelect: onlyfans.fakeSource},
-		{filename: "pmv.mp4", wantGUID: "pmvhaven-pmv-1", wantSelect: pmvhaven.fakeSource},
-		{filename: "other.mp4", wantGUID: "porndb-pdb-1", wantSelect: porndb},
-	}
-
-	for _, tt := range tests {
-		onlyfans.searches, pmvhaven.searches, porndb.searches = 0, 0, 0
-
-		result, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Filename: tt.filename})
-		if err != nil {
-			t.Fatalf("SearchScenes(%q) error = %v", tt.filename, err)
-		}
-		if !found || len(result.Scenes) != 1 {
-			t.Fatalf("SearchScenes(%q) found=%v scenes=%d, want one", tt.filename, found, len(result.Scenes))
-		}
-		if result.Scenes[0].GUID != tt.wantGUID {
-			t.Fatalf("GUID = %q, want %q", result.Scenes[0].GUID, tt.wantGUID)
-		}
-		if tt.wantSelect.searches != 1 {
-			t.Fatalf("selected source searches = %d, want 1", tt.wantSelect.searches)
-		}
-	}
-}
-
-func TestSearchScenesDoesNotFallThroughAfterClassifierClaimsFile(t *testing.T) {
-	onlyfans := &classifierSource{fakeSource: &fakeSource{}, canMatch: func(scene.SearchQuery) bool { return true }}
-	porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}}}
-	src := mustRouter(t, Route{Name: "onlyfans", Source: onlyfans}, Route{Name: "porndb", Source: porndb})
-
-	_, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Filename: "x"})
-	if err != nil {
-		t.Fatalf("SearchScenes() error = %v", err)
-	}
-	if found {
-		t.Fatal("found = true, want false")
-	}
-	if onlyfans.searches != 1 {
-		t.Fatalf("onlyfans searches = %d, want 1", onlyfans.searches)
-	}
-	if porndb.searches != 0 {
-		t.Fatalf("fallback searches = %d, want 0", porndb.searches)
-	}
-}
-
-func TestGetSceneByIDRoutesPrefixedKey(t *testing.T) {
-	onlyfansScene := scene.Scene{GUID: "Petittits-268440502", Title: "OnlyFans scene"}
-	onlyfans := &fakeSource{idFound: true, byID: &onlyfansScene}
-	porndb := &fakeSource{}
-	src := mustRouter(t, Route{Name: "onlyfans", Source: onlyfans}, Route{Name: "porndb", Source: porndb})
-
-	sc, found, err := src.GetSceneByID(context.Background(), "onlyfans-Petittits-268440502")
-	if err != nil {
-		t.Fatalf("GetSceneByID() error = %v", err)
-	}
-	if !found {
-		t.Fatal("found = false, want true")
-	}
-	if onlyfans.gotID != "Petittits-268440502" {
-		t.Fatalf("source id = %q, want Petittits-268440502", onlyfans.gotID)
-	}
-	if sc.GUID != "onlyfans-Petittits-268440502" {
-		t.Fatalf("GUID = %q, want requested key preserved", sc.GUID)
-	}
-	if porndb.gotID != "" {
-		t.Fatalf("fallback source queried with %q, want no lookup", porndb.gotID)
-	}
-}
-
-func TestNewSourceValidatesRoutes(t *testing.T) {
-	tests := []struct {
-		name   string
-		routes []Route
-	}{
-		{name: "no routes"},
-		{name: "empty name", routes: []Route{{Name: "", Source: &fakeSource{}}}},
-		{name: "unsafe name", routes: []Route{{Name: "only-fans", Source: &fakeSource{}}}},
-		{name: "nil source", routes: []Route{{Name: "porndb"}}},
-		{name: "duplicate", routes: []Route{{Name: "porndb", Source: &fakeSource{}}, {Name: "PornDB", Source: &fakeSource{}}}},
-	}
-
-	for _, tt := range tests {
-		if _, err := NewSource(testLogger(), tt.routes...); err == nil {
-			t.Fatalf("%s: NewSource() error = nil, want error", tt.name)
-		}
-	}
-}
-
-func TestSearchScenesPropagatesSourceError(t *testing.T) {
-	src := mustRouter(t, Route{Name: "porndb", Source: &fakeSource{searchErr: context.DeadlineExceeded}})
-
-	_, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "x"})
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("error = %v, want deadline exceeded", err)
-	}
-}
+})
