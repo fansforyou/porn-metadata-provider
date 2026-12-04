@@ -17,3 +17,6 @@
 # The PornDB OpenAPI spec (download upstream / generate locally)
 /specs/porndb/porndb-specs.original.json
 /specs/porndb/porndb-specs.fixed.json
+
+# Compiled utilities
+fixporndbspec

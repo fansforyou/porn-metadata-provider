@@ -6068,181 +6068,181 @@ func (s *PerformerEthnicityEnum) UnmarshalText(data []byte) error {
 
 // Ref: #/components/schemas/PerformerExtraDataObject
 type PerformerExtraDataObject struct {
-	Astrology      OptString `json:"astrology"`
-	Birthday       OptString `json:"birthday"`
-	Birthplace     OptString `json:"birthplace"`
-	BirthplaceCode OptString `json:"birthplace_code"`
-	Cupsize        OptString `json:"cupsize"`
-	Ethnicity      OptString `json:"ethnicity"`
-	EyeColour      OptString `json:"eye_colour"`
-	Fakeboobs      OptBool   `json:"fakeboobs"`
-	Gender         OptString `json:"gender"`
-	Haircolor      OptString `json:"haircolor"`
-	Height         OptString `json:"height"`
-	Measurements   OptString `json:"measurements"`
-	Nationality    OptString `json:"nationality"`
-	Piercings      OptString `json:"piercings"`
-	Tattoos        OptString `json:"tattoos"`
-	Weight         OptString `json:"weight"`
+	Astrology      OptNilString `json:"astrology"`
+	Birthday       OptNilString `json:"birthday"`
+	Birthplace     OptNilString `json:"birthplace"`
+	BirthplaceCode OptNilString `json:"birthplace_code"`
+	Cupsize        OptNilString `json:"cupsize"`
+	Ethnicity      OptNilString `json:"ethnicity"`
+	EyeColour      OptNilString `json:"eye_colour"`
+	Fakeboobs      OptNilBool   `json:"fakeboobs"`
+	Gender         OptNilString `json:"gender"`
+	Haircolor      OptNilString `json:"haircolor"`
+	Height         OptNilString `json:"height"`
+	Measurements   OptNilString `json:"measurements"`
+	Nationality    OptNilString `json:"nationality"`
+	Piercings      OptNilString `json:"piercings"`
+	Tattoos        OptNilString `json:"tattoos"`
+	Weight         OptNilString `json:"weight"`
 }
 
 // GetAstrology returns the value of Astrology.
-func (s *PerformerExtraDataObject) GetAstrology() OptString {
+func (s *PerformerExtraDataObject) GetAstrology() OptNilString {
 	return s.Astrology
 }
 
 // GetBirthday returns the value of Birthday.
-func (s *PerformerExtraDataObject) GetBirthday() OptString {
+func (s *PerformerExtraDataObject) GetBirthday() OptNilString {
 	return s.Birthday
 }
 
 // GetBirthplace returns the value of Birthplace.
-func (s *PerformerExtraDataObject) GetBirthplace() OptString {
+func (s *PerformerExtraDataObject) GetBirthplace() OptNilString {
 	return s.Birthplace
 }
 
 // GetBirthplaceCode returns the value of BirthplaceCode.
-func (s *PerformerExtraDataObject) GetBirthplaceCode() OptString {
+func (s *PerformerExtraDataObject) GetBirthplaceCode() OptNilString {
 	return s.BirthplaceCode
 }
 
 // GetCupsize returns the value of Cupsize.
-func (s *PerformerExtraDataObject) GetCupsize() OptString {
+func (s *PerformerExtraDataObject) GetCupsize() OptNilString {
 	return s.Cupsize
 }
 
 // GetEthnicity returns the value of Ethnicity.
-func (s *PerformerExtraDataObject) GetEthnicity() OptString {
+func (s *PerformerExtraDataObject) GetEthnicity() OptNilString {
 	return s.Ethnicity
 }
 
 // GetEyeColour returns the value of EyeColour.
-func (s *PerformerExtraDataObject) GetEyeColour() OptString {
+func (s *PerformerExtraDataObject) GetEyeColour() OptNilString {
 	return s.EyeColour
 }
 
 // GetFakeboobs returns the value of Fakeboobs.
-func (s *PerformerExtraDataObject) GetFakeboobs() OptBool {
+func (s *PerformerExtraDataObject) GetFakeboobs() OptNilBool {
 	return s.Fakeboobs
 }
 
 // GetGender returns the value of Gender.
-func (s *PerformerExtraDataObject) GetGender() OptString {
+func (s *PerformerExtraDataObject) GetGender() OptNilString {
 	return s.Gender
 }
 
 // GetHaircolor returns the value of Haircolor.
-func (s *PerformerExtraDataObject) GetHaircolor() OptString {
+func (s *PerformerExtraDataObject) GetHaircolor() OptNilString {
 	return s.Haircolor
 }
 
 // GetHeight returns the value of Height.
-func (s *PerformerExtraDataObject) GetHeight() OptString {
+func (s *PerformerExtraDataObject) GetHeight() OptNilString {
 	return s.Height
 }
 
 // GetMeasurements returns the value of Measurements.
-func (s *PerformerExtraDataObject) GetMeasurements() OptString {
+func (s *PerformerExtraDataObject) GetMeasurements() OptNilString {
 	return s.Measurements
 }
 
 // GetNationality returns the value of Nationality.
-func (s *PerformerExtraDataObject) GetNationality() OptString {
+func (s *PerformerExtraDataObject) GetNationality() OptNilString {
 	return s.Nationality
 }
 
 // GetPiercings returns the value of Piercings.
-func (s *PerformerExtraDataObject) GetPiercings() OptString {
+func (s *PerformerExtraDataObject) GetPiercings() OptNilString {
 	return s.Piercings
 }
 
 // GetTattoos returns the value of Tattoos.
-func (s *PerformerExtraDataObject) GetTattoos() OptString {
+func (s *PerformerExtraDataObject) GetTattoos() OptNilString {
 	return s.Tattoos
 }
 
 // GetWeight returns the value of Weight.
-func (s *PerformerExtraDataObject) GetWeight() OptString {
+func (s *PerformerExtraDataObject) GetWeight() OptNilString {
 	return s.Weight
 }
 
 // SetAstrology sets the value of Astrology.
-func (s *PerformerExtraDataObject) SetAstrology(val OptString) {
+func (s *PerformerExtraDataObject) SetAstrology(val OptNilString) {
 	s.Astrology = val
 }
 
 // SetBirthday sets the value of Birthday.
-func (s *PerformerExtraDataObject) SetBirthday(val OptString) {
+func (s *PerformerExtraDataObject) SetBirthday(val OptNilString) {
 	s.Birthday = val
 }
 
 // SetBirthplace sets the value of Birthplace.
-func (s *PerformerExtraDataObject) SetBirthplace(val OptString) {
+func (s *PerformerExtraDataObject) SetBirthplace(val OptNilString) {
 	s.Birthplace = val
 }
 
 // SetBirthplaceCode sets the value of BirthplaceCode.
-func (s *PerformerExtraDataObject) SetBirthplaceCode(val OptString) {
+func (s *PerformerExtraDataObject) SetBirthplaceCode(val OptNilString) {
 	s.BirthplaceCode = val
 }
 
 // SetCupsize sets the value of Cupsize.
-func (s *PerformerExtraDataObject) SetCupsize(val OptString) {
+func (s *PerformerExtraDataObject) SetCupsize(val OptNilString) {
 	s.Cupsize = val
 }
 
 // SetEthnicity sets the value of Ethnicity.
-func (s *PerformerExtraDataObject) SetEthnicity(val OptString) {
+func (s *PerformerExtraDataObject) SetEthnicity(val OptNilString) {
 	s.Ethnicity = val
 }
 
 // SetEyeColour sets the value of EyeColour.
-func (s *PerformerExtraDataObject) SetEyeColour(val OptString) {
+func (s *PerformerExtraDataObject) SetEyeColour(val OptNilString) {
 	s.EyeColour = val
 }
 
 // SetFakeboobs sets the value of Fakeboobs.
-func (s *PerformerExtraDataObject) SetFakeboobs(val OptBool) {
+func (s *PerformerExtraDataObject) SetFakeboobs(val OptNilBool) {
 	s.Fakeboobs = val
 }
 
 // SetGender sets the value of Gender.
-func (s *PerformerExtraDataObject) SetGender(val OptString) {
+func (s *PerformerExtraDataObject) SetGender(val OptNilString) {
 	s.Gender = val
 }
 
 // SetHaircolor sets the value of Haircolor.
-func (s *PerformerExtraDataObject) SetHaircolor(val OptString) {
+func (s *PerformerExtraDataObject) SetHaircolor(val OptNilString) {
 	s.Haircolor = val
 }
 
 // SetHeight sets the value of Height.
-func (s *PerformerExtraDataObject) SetHeight(val OptString) {
+func (s *PerformerExtraDataObject) SetHeight(val OptNilString) {
 	s.Height = val
 }
 
 // SetMeasurements sets the value of Measurements.
-func (s *PerformerExtraDataObject) SetMeasurements(val OptString) {
+func (s *PerformerExtraDataObject) SetMeasurements(val OptNilString) {
 	s.Measurements = val
 }
 
 // SetNationality sets the value of Nationality.
-func (s *PerformerExtraDataObject) SetNationality(val OptString) {
+func (s *PerformerExtraDataObject) SetNationality(val OptNilString) {
 	s.Nationality = val
 }
 
 // SetPiercings sets the value of Piercings.
-func (s *PerformerExtraDataObject) SetPiercings(val OptString) {
+func (s *PerformerExtraDataObject) SetPiercings(val OptNilString) {
 	s.Piercings = val
 }
 
 // SetTattoos sets the value of Tattoos.
-func (s *PerformerExtraDataObject) SetTattoos(val OptString) {
+func (s *PerformerExtraDataObject) SetTattoos(val OptNilString) {
 	s.Tattoos = val
 }
 
 // SetWeight sets the value of Weight.
-func (s *PerformerExtraDataObject) SetWeight(val OptString) {
+func (s *PerformerExtraDataObject) SetWeight(val OptNilString) {
 	s.Weight = val
 }
 
@@ -6588,7 +6588,7 @@ type PerformerResource struct {
 	NumericID      OptInt                           `json:"_id"`
 	Aliases        OptNilStringArray                `json:"aliases"`
 	Bio            OptNilString                     `json:"bio"`
-	Disambiguation OptString                        `json:"disambiguation"`
+	Disambiguation OptNilString                     `json:"disambiguation"`
 	Extras         OptPerformerResourceExtras       `json:"extras"`
 	Face           OptNilString                     `json:"face"`
 	FullName       OptString                        `json:"full_name"`
@@ -6619,7 +6619,7 @@ func (s *PerformerResource) GetBio() OptNilString {
 }
 
 // GetDisambiguation returns the value of Disambiguation.
-func (s *PerformerResource) GetDisambiguation() OptString {
+func (s *PerformerResource) GetDisambiguation() OptNilString {
 	return s.Disambiguation
 }
 
@@ -6699,7 +6699,7 @@ func (s *PerformerResource) SetBio(val OptNilString) {
 }
 
 // SetDisambiguation sets the value of Disambiguation.
-func (s *PerformerResource) SetDisambiguation(val OptString) {
+func (s *PerformerResource) SetDisambiguation(val OptNilString) {
 	s.Disambiguation = val
 }
 
@@ -7186,7 +7186,7 @@ func (s *PerformerSiteParentOperationEnum) UnmarshalText(data []byte) error {
 type PerformerSiteResource struct {
 	// The performer site id.
 	NumericID OptInt                      `json:"_id"`
-	Bio       OptString                   `json:"bio"`
+	Bio       OptNilString                `json:"bio"`
 	Extra     OptPerformerExtraDataObject `json:"extra"`
 	Face      OptNilString                `json:"face"`
 	// The performer site uuid.
@@ -7210,7 +7210,7 @@ func (s *PerformerSiteResource) GetNumericID() OptInt {
 }
 
 // GetBio returns the value of Bio.
-func (s *PerformerSiteResource) GetBio() OptString {
+func (s *PerformerSiteResource) GetBio() OptNilString {
 	return s.Bio
 }
 
@@ -7275,7 +7275,7 @@ func (s *PerformerSiteResource) SetNumericID(val OptInt) {
 }
 
 // SetBio sets the value of Bio.
-func (s *PerformerSiteResource) SetBio(val OptString) {
+func (s *PerformerSiteResource) SetBio(val OptNilString) {
 	s.Bio = val
 }
 

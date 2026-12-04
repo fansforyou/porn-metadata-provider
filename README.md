@@ -208,3 +208,7 @@ curl http://localhost:3000/porndb/library/metadata/<scene-uuid>
 # images
 curl http://localhost:3000/porndb/library/metadata/<scene-uuid>/images
 ```
+
+## Troubleshooting
+
+See [docs/troubleshooting.md](docs/troubleshooting.md) for running the agent with debug logging, `curl` examples to exercise match/metadata/images, diagnosing performer pictures not resolving, PornDB checks, Plex caching, and OpenAPI regeneration.

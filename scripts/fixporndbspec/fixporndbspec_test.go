@@ -279,4 +279,43 @@ var _ = Describe("fixporndbspec", func() {
 			Expect(applyFixers(doc)).To(Succeed())
 		})
 	})
+
+	var _ = Describe("performer nullable properties", func() {
+		It("marks non-nullable performer properties that the API can null as nullable", func() {
+			doc := decodeSpec(`{
+			"components": {"schemas": {
+				"PerformerResource": {"properties": {"disambiguation": {"type": "string"}, "name": {"type": "string"}}},
+				"PerformerSiteResource": {"properties": {"bio": {"type": "string"}}},
+				"PerformerExtraDataObject": {"properties": {
+					"gender": {"type": "string"},
+					"fakeboobs": {"type": "boolean"},
+					"birthday": {"type": "string"}
+				}}
+			}}
+		}`)
+
+			applied, err := fixPerformerNullables(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeTrue())
+
+			pr := schemaProps(doc, "PerformerResource")
+			Expect(pr["disambiguation"].(map[string]any)["nullable"]).To(BeTrue())
+			Expect(pr["name"].(map[string]any)).NotTo(HaveKey("nullable"), "non-listed properties untouched")
+
+			Expect(schemaProps(doc, "PerformerSiteResource")["bio"].(map[string]any)["nullable"]).To(BeTrue())
+
+			extra := schemaProps(doc, "PerformerExtraDataObject")
+			Expect(extra["gender"].(map[string]any)["nullable"]).To(BeTrue())
+			Expect(extra["fakeboobs"].(map[string]any)["nullable"]).To(BeTrue())
+			Expect(extra["birthday"].(map[string]any)["nullable"]).To(BeTrue())
+		})
+
+		It("is a no-op when properties are already nullable", func() {
+			doc := decodeSpec(`{"components":{"schemas":{"PerformerResource":{"properties":{"disambiguation":{"type":"string","nullable":true}}}}}}`)
+			applied, err := fixPerformerNullables(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeFalse())
+		})
+	})
+
 })
