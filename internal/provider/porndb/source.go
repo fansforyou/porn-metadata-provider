@@ -12,35 +12,17 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
 
-const (
-	sourceName  = "porndb"
-	sourceTitle = "The FansForYou PornDB Provider"
-)
-
 // Source is a SceneSource backed by The PornDB API (api.theporndb.net).
 type Source struct {
 	client *openapi.Client
-	name   string
 	logger *slog.Logger
 }
 
-// NewSource constructs a Source using the default HTTP client.
-//
-// baseURL is the API root (e.g. https://api.theporndb.net); token is a
-// The PornDB API token sent as "Authorization: Bearer <token>"; logger
-// receives info-level diagnostics and must be non-nil.
+// NewSource constructs a Source backed by a PornDB OpenAPI client. logger
+// receives diagnostics and must be non-nil.
 func NewSource(logger *slog.Logger, client *openapi.Client) *Source {
-	return &Source{client: client, name: sourceName, logger: logger}
+	return &Source{client: client, logger: logger}
 }
-
-// Name implements SceneSource.
-func (s *Source) Name() string { return s.name }
-
-// Identifier implements SceneSource.
-func (s *Source) Identifier() string { return provider.ProviderIdentifier(s.name) }
-
-// Title implements SceneSource.
-func (s *Source) Title() string { return sourceTitle }
 
 // SearchScenes implements SceneSource.
 func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {

@@ -21,8 +21,9 @@ would omit it.
 - `GET /porndb/library/metadata/{ratingKey}/children` and `/grandchildren` — empty paged responses (movies have no children)
 - `GET /health` — liveness check shared by all providers
 
-Multiple providers can share one listener. Each provider owns its identifier,
-title and base path (its source name); see `sources` in `cmd/server/main.go`.
+Multiple providers can share one listener. Each provider's identifier, title,
+and base path are configured on the service (derived from its slug); see
+`cmd/server/main.go`.
 
 ### Metadata mapping
 
@@ -48,9 +49,8 @@ PornDB scene → Plex movie:
 ## Plex metadata provider
 
 The PornDB provider identifier / GUID scheme is
-`tv.plex.agents.custom.fansforyou.porndb`. It is supplied by the source, not
-configured through the environment; sources build the conventional identifier
-with `provider.ProviderIdentifier("porndb")`.
+`tv.plex.agents.custom.fansforyou.porndb`. The service derives it from the
+provider slug with `provider.ProviderIdentifier("porndb")`.
 
 Add the provider in Plex Media Server pointing at the provider **root** URL,
 including the `/porndb` prefix, and choose it for a **movie** library:

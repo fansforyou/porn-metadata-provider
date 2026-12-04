@@ -106,29 +106,30 @@ func normalizeBasePath(p string) string {
 	return strings.TrimSuffix(p, "/")
 }
 
-// NewService constructs a Service from a source. The provider identifier and
-// title are taken from the source (both must be non-empty), and the provider
-// is mounted at "/<source name>" by default (override with WithBasePath).
-func NewService(source SceneSource, opts ...Option) *Service {
+// NewService constructs a Service. The Plex provider identifier is derived
+// from slug and the provider title is set explicitly, making the service the
+// source of truth for provider identity. The provider is mounted at
+// "/<slug>" by default (override with WithBasePath).
+func NewService(slug, title string, source SceneSource, opts ...Option) *Service {
 	if source == nil {
 		panic("provider: NewService called with a nil source")
 	}
-	identifier := strings.TrimSpace(source.Identifier())
-	title := strings.TrimSpace(source.Title())
-	if identifier == "" {
-		panic("provider: source identifier is empty")
+	slug = strings.TrimSpace(slug)
+	title = strings.TrimSpace(title)
+	if slug == "" {
+		panic("provider: slug is empty")
 	}
 	if title == "" {
-		panic("provider: source title is empty")
+		panic("provider: title is empty")
 	}
 
 	s := &Service{
 		source:     source,
-		identifier: identifier,
+		identifier: ProviderIdentifier(slug),
 		title:      title,
 		version:    ProviderVersion,
 		pageSize:   DefaultPageSize,
-		basePath:   normalizeBasePath(source.Name()),
+		basePath:   normalizeBasePath(slug),
 		logger:     slog.Default(),
 	}
 	for _, o := range opts {

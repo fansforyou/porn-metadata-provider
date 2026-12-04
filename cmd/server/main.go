@@ -38,8 +38,7 @@ func main() {
 	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
 	token := os.Getenv("PORNDB_API_TOKEN")
 
-	// Server configuration. Provider identifiers and titles come from the
-	// sources, not the environment.
+	// Server configuration.
 	port := envOr("PORT", "3000")
 
 	if token == "" {
@@ -52,9 +51,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	services := providerServices(logger,
-		porndb.NewSource(logger, oapiClient),
-	)
+	services := []*provider.Service{
+		provider.NewService("porndb", "The FansForYou PornDB Provider", porndb.NewSource(logger, oapiClient), provider.WithLogger(logger)),
+	}
 
 	handler := provider.NewHTTPHandler(services, logger)
 
@@ -140,14 +139,4 @@ func envBool(key string) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
 
 	return v == "1" || v == "true" || v == "yes" || v == "on"
-}
-
-// providerServices creates an array of services for the given sources.
-func providerServices(logger *slog.Logger, sources ...provider.SceneSource) []*provider.Service {
-	services := make([]*provider.Service, 0, len(sources))
-	for _, src := range sources {
-		services = append(services, provider.NewService(src, provider.WithLogger(logger)))
-	}
-
-	return services
 }
