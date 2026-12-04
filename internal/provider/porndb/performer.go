@@ -16,7 +16,7 @@ import (
 // PerformerResolver separates performer resolution from scene mapping: it
 // turns a scene-embedded PornDB performer into a scene.Performer, performing
 // any needed full-performer lookup and picture backfill. Implementations can
-// be injected (e.g. a caching implementation) via WithPerformerResolver.
+// be injected; NewSource takes a PerformerResolver.
 type PerformerResolver interface {
 	// ResolvePerformer maps one PornDB performer, returning ok=false when it
 	// must be dropped. A returned error drops just that performer.
@@ -25,8 +25,9 @@ type PerformerResolver interface {
 
 // PerformerLookup fetches a full PornDB performer resource by identifier
 // (slug, id, or uuid). This is the seam for plugging in caching: a
-// caching PerformerLookup can wrap another PerformerLookup. A not-found
-// lookup returns ok=false; an error is surfaced but does not drop the performer.
+// caching PerformerLookup can wrap another PerformerLookup (see
+// CachingPerformerLookup). A not-found lookup returns ok=false; an error is
+// surfaced but does not drop the performer.
 type PerformerLookup interface {
 	GetPerformer(ctx context.Context, identifier string) (openapi.PerformerResource, bool, error)
 }
