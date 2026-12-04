@@ -164,6 +164,14 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 // routeFor chooses a source. Classifiers are considered in route order; only
 // after no classifier accepts do catch-all sources get a turn.
 func (s *Source) routeFor(q scene.SearchQuery) (Route, bool) {
+	// A previously identified source wins even if a retry simplifies the
+	// title or drops folder hints. This preserves scene source fidelity.
+	if hint := strings.ToLower(strings.TrimSpace(q.SourceHint)); hint != "" {
+		if idx, ok := s.names[hint]; ok {
+			return s.routes[idx], true
+		}
+	}
+
 	for _, route := range s.routes {
 		classifier, ok := matcherFor(route)
 		if !ok {

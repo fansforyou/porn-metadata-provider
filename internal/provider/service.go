@@ -251,6 +251,12 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 
 	query := matchQuery(req)
 	year := req.Year
+	filename := matchFilename(req)
+	sourceHint := sourceHintForClassifyMatch(ClassifyMatch(scene.SearchQuery{
+		Title:    req.Title,
+		Filename: filename,
+		Guid:     req.Guid,
+	}))
 	if query == "" && year == 0 {
 		s.logger.Debug("plex match has no searchable hints")
 
@@ -270,12 +276,13 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 	)
 
 	result, found, effectiveQ, err := s.searchWithFallback(ctx, scene.SearchQuery{
-		Title:    query,
-		Year:     year,
-		Filename: matchFilename(req),
-		Guid:     req.Guid,
-		Limit:    limit,
-		Page:     page,
+		Title:      query,
+		Year:       year,
+		Filename:   filename,
+		Guid:       req.Guid,
+		Limit:      limit,
+		Page:       page,
+		SourceHint: sourceHint,
 	})
 	if err != nil {
 		// A source error is not the same as "no match"; surface it.
@@ -500,6 +507,21 @@ func normalizePaging(p plex.Paging, defaultSize int) plex.Paging {
 	}
 
 	return p
+}
+
+// sourceHintForClassifyMatch maps a classified match to a stable source name
+// for combined providers. Empty means no source hint.
+func sourceHintForClassifyMatch(kind MatchKind) string {
+	switch kind {
+	case MatchOnlyFans:
+		return "onlyfans"
+	case MatchPMV:
+		return "pmvhaven"
+	case MatchOther:
+		return "porndb"
+	}
+
+	return ""
 }
 
 // matchFilename preserves a raw path for provider classification. Plex may

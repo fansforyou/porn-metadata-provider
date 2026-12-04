@@ -103,6 +103,17 @@ var _ = Describe("router.Source", func() {
 		}
 	})
 
+	It("uses SourceHint to keep a title-only retry on the original source", func() {
+		pmvhaven := &classifierSource{fakeSource: &fakeSource{}, canMatch: func(scene.SearchQuery) bool { return false }}
+		porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}}}
+		src := mustRouter(Route{Name: "pmvhaven", Source: pmvhaven}, Route{Name: "porndb", Source: porndb})
+
+		_, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "Porn Perfection", SourceHint: "pmvhaven"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(pmvhaven.searches).To(Equal(1))
+		Expect(porndb.searches).To(Equal(0))
+	})
+
 	It("does not fall through after a classifier claims a file", func() {
 		onlyfans := &classifierSource{fakeSource: &fakeSource{}, canMatch: func(scene.SearchQuery) bool { return true }}
 		porndb := &fakeSource{found: true, result: scene.SearchResult{Scenes: []scene.Scene{{GUID: "pdb-1"}}}}

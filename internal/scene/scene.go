@@ -103,6 +103,10 @@ type SearchQuery struct {
 	Limit int
 	// Page is a 1-based page number; 0 means first page.
 	Page int
+	// SourceHint names a preferred source for this query when known (for
+	// example "onlyfans", "pmvhaven", "porndb"). It preserves scene source
+	// fidelity across retries where title/folder hints may be simplified.
+	SourceHint string
 }
 
 // SearchResult is the outcome of a scene search.

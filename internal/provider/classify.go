@@ -25,6 +25,15 @@ const (
 // appears to be. OnlyFans is checked before PMV: a strict OnlyFans file inside
 // a PMV folder is still an OnlyFans match.
 func ClassifyMatch(q scene.SearchQuery) MatchKind {
+	switch strings.ToLower(strings.TrimSpace(q.SourceHint)) {
+	case "onlyfans":
+		return MatchOnlyFans
+	case "pmvhaven":
+		return MatchPMV
+	case "porndb":
+		return MatchOther
+	}
+
 	if IsOnlyFansMatch(q) {
 		return MatchOnlyFans
 	}

@@ -31,6 +31,7 @@ var _ = Describe("PMV match classification", func() {
 		Entry("ordinary folder", scene.SearchQuery{Filename: "/media/Artist/Scene.mp4"}, false),
 		Entry("PMV in title only", scene.SearchQuery{Title: "A PMV"}, false),
 		Entry("file named PMV", scene.SearchQuery{Filename: "/media/Artist/PMV.mp4"}, false),
+		Entry("source hint keeps title-only retry on PMVHaven", scene.SearchQuery{Title: "Porn Perfection", SourceHint: "pmvhaven"}, true),
 	)
 
 	It("does not query PMVHaven without a PMV folder", func() {
