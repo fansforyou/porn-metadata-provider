@@ -44,7 +44,7 @@ func SceneGuid(identifier, ratingKey string) string {
 // The key is relative to the provider root URL configured in Plex, so it does
 // not include the provider's mount prefix. An optional logger receives debug
 // diagnostics about performer picture mapping.
-func SceneToPlexMetadata(sc scene.Scene, identifier string, loggers ...*slog.Logger) plex.Metadata {
+func SceneToPlexMetadata(sc scene.Scene, identifier string, logger *slog.Logger) plex.Metadata {
 	ratingKey := SceneRatingKey(sc)
 	title := sc.Title
 	if title == "" {
@@ -75,22 +75,11 @@ func SceneToPlexMetadata(sc scene.Scene, identifier string, loggers ...*slog.Log
 
 	applySite(&md, sc.Site)
 	applyTags(&md, sc.Tags)
-	applyPerformers(&md, sc.Performers, firstLogger(loggers))
+	applyPerformers(&md, sc.Performers, logger)
 	applyDirectors(&md, sc.Directors)
 	md.GuidArray = sceneGuids(sc, identifier, ratingKey)
 
 	return md
-}
-
-// firstLogger returns the first non-nil logger, or nil when none is set.
-func firstLogger(loggers []*slog.Logger) *slog.Logger {
-	for _, l := range loggers {
-		if l != nil {
-			return l
-		}
-	}
-
-	return nil
 }
 
 func applySite(md *plex.Metadata, site *scene.Site) {
@@ -118,26 +107,26 @@ func applyPerformers(md *plex.Metadata, performers []scene.Performer, logger *sl
 		// Plex prefers a face/headshot crop, then a thumbnail, then the
 		// full image; with none of these the cast entry has no picture.
 		thumb := firstNonEmpty(face, thumbnail, image)
-		if logger != nil {
-			logger.Debug("provider: performer picture mapped",
-				"scene", md.RatingKey,
-				"name", p.Name,
-				"face", face,
-				"thumbnail", thumbnail,
-				"image", image,
-				"thumb_source", performerThumbSource(face, thumbnail, image),
-				"thumb", thumb,
-				"has_picture", thumb != "",
-			)
-			if p.Name == "" {
-				logger.Debug("provider: performer has no name; cast entry will render without a tag",
-					"scene", md.RatingKey, "order", i+1)
-			}
-			if thumb == "" {
-				logger.Debug("provider: performer has no picture; no face/thumbnail/image URL survived mapping",
-					"scene", md.RatingKey, "name", p.Name, "order", i+1)
-			}
+
+		logger.Debug("provider: performer picture mapped",
+			"scene", md.RatingKey,
+			"name", p.Name,
+			"face", face,
+			"thumbnail", thumbnail,
+			"image", image,
+			"thumb_source", performerThumbSource(face, thumbnail, image),
+			"thumb", thumb,
+			"has_picture", thumb != "",
+		)
+		if p.Name == "" {
+			logger.Debug("provider: performer has no name; cast entry will render without a tag",
+				"scene", md.RatingKey, "order", i+1)
 		}
+		if thumb == "" {
+			logger.Debug("provider: performer has no picture; no face/thumbnail/image URL survived mapping",
+				"scene", md.RatingKey, "name", p.Name, "order", i+1)
+		}
+
 		md.Role = append(md.Role, plex.Person{
 			Tag:   p.Name,
 			Thumb: thumb,

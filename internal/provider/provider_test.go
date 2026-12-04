@@ -161,7 +161,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 				Performers:    []scene.Performer{{Name: "Silvia Saige", FaceURL: mustURL("https://example/face.jpg")}},
 				Directors:     []scene.Person{{Name: "Some Director"}},
 			}
-			md = SceneToPlexMetadata(sc, testIdentifier)
+			md = SceneToPlexMetadata(sc, testIdentifier, slog.Default())
 		})
 
 		It("maps identity and routing fields", func() {
@@ -215,7 +215,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 		var md plex.Metadata
 
 		BeforeEach(func() {
-			md = SceneToPlexMetadata(scene.Scene{GUID: "abc", Title: "Only Title"}, testIdentifier)
+			md = SceneToPlexMetadata(scene.Scene{GUID: "abc", Title: "Only Title"}, testIdentifier, slog.Default())
 		})
 
 		It("leaves optional metadata empty", func() {
