@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strconv"
@@ -21,14 +23,21 @@ var providerSlugInvalid = regexp.MustCompile(`[^a-zA-Z0-9.]+`)
 // ProviderIdentifier builds a Plex provider identifier from a provider slug,
 // e.g. "porndb" -> "tv.plex.agents.custom.fansforyou.porndb". Characters that
 // are not valid in a Plex provider id are replaced with periods so the result
-// always matches the provider-id format.
-func ProviderIdentifier(slug string) string {
+// always matches the provider-id format. When devMode is true, a ".development"
+// suffix is appended so a development instance does not collide with the
+// released provider. An empty slug (after sanitizing) is an error.
+func ProviderIdentifier(slug string, devMode bool) (string, error) {
 	slug = strings.Trim(providerSlugInvalid.ReplaceAllString(strings.TrimSpace(slug), "."), ".")
 	if slug == "" {
-		return ProviderIdentifierPrefix
+		return "", errors.New("slug must not be empty")
 	}
 
-	return ProviderIdentifierPrefix + "." + slug
+	identifier := ProviderIdentifierPrefix + "." + slug
+	if devMode {
+		identifier += ".development"
+	}
+
+	return identifier, nil
 }
 
 // ProviderVersion is the provider version string. Release builds override it
@@ -62,6 +71,7 @@ type Service struct {
 	pageSize   int
 	basePath   string
 	logger     *slog.Logger
+	devMode    bool
 }
 
 // Option configures a Service.
@@ -94,6 +104,15 @@ func WithLogger(logger *slog.Logger) Option {
 	}
 }
 
+// WithDevMode marks the provider as a development instance: the provider
+// identifier gains a ".development" suffix and the title gains a
+// " (Development)" suffix so it can run alongside a released provider.
+func WithDevMode(devMode bool) Option {
+	return func(s *Service) {
+		s.devMode = devMode
+	}
+}
+
 func normalizeBasePath(p string) string {
 	p = strings.TrimSpace(p)
 	if p == "" || p == "/" {
@@ -110,33 +129,43 @@ func normalizeBasePath(p string) string {
 // from slug and the provider title is set explicitly, making the service the
 // source of truth for provider identity. The provider is mounted at
 // "/<slug>" by default (override with WithBasePath).
-func NewService(slug, title string, source SceneSource, opts ...Option) *Service {
+func NewService(slug string, title string, source SceneSource, opts ...Option) (*Service, error) {
 	if source == nil {
-		panic("provider: NewService called with a nil source")
+		return nil, errors.New("source must be non-nil")
 	}
 	slug = strings.TrimSpace(slug)
 	title = strings.TrimSpace(title)
 	if slug == "" {
-		panic("provider: slug is empty")
+		return nil, errors.New("slug cannot be empty")
 	}
 	if title == "" {
-		panic("provider: title is empty")
+		return nil, errors.New("title cannot be empty")
 	}
 
+	// identifier is dev-mode dependent, so assign after running options
 	s := &Service{
-		source:     source,
-		identifier: ProviderIdentifier(slug),
-		title:      title,
-		version:    ProviderVersion,
-		pageSize:   DefaultPageSize,
-		basePath:   normalizeBasePath(slug),
-		logger:     slog.Default(),
+		source:   source,
+		title:    title,
+		version:  ProviderVersion,
+		pageSize: DefaultPageSize,
+		basePath: normalizeBasePath(slug),
+		logger:   slog.Default(),
 	}
 	for _, o := range opts {
 		o(s)
 	}
 
-	return s
+	var err error
+	s.identifier, err = ProviderIdentifier(slug, s.devMode)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build provider identifier: %w", err)
+	}
+
+	if s.devMode {
+		s.title += " (Development)"
+	}
+
+	return s, nil
 }
 
 // Identifier returns the provider identifier.

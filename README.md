@@ -50,7 +50,9 @@ PornDB scene → Plex movie:
 
 The PornDB provider identifier / GUID scheme is
 `tv.plex.agents.custom.fansforyou.porndb`. The service derives it from the
-provider slug with `provider.ProviderIdentifier("porndb")`.
+provider slug with `provider.ProviderIdentifier("porndb", false)`, which
+returns `(string, error)`. With dev mode enabled, the identifier gains a
+`.development` suffix.
 
 Add the provider in Plex Media Server pointing at the provider **root** URL,
 including the `/porndb` prefix, and choose it for a **movie** library:
@@ -187,12 +189,7 @@ missing `.env` is allowed (useful when running in a container).
 | `PORNDB_BASE_URL` | `https://api.theporndb.net` | PornDB API root. |
 | `PORT` | `3000` | HTTP listen port. |
 | `FANSFORYOU_DEBUG` | `false` | Enable verbose debug logging. Logs incoming Plex match requests (including request bodies) and PornDB search queries/results. Set to `true`, `1`, `yes`, or `on`. |
-
-Debug logging example:
-
-```bash
-FANSFORYOU_DEBUG=true
-```
+| `FANSFORYOU_DEV_MODE` | `false` | Runs the provider as a development instance so that a single Plex instance can point to both the released provider and a development instance |
 
 ## Try it
 

@@ -34,6 +34,8 @@ func main() {
 		logger.Info("debug logging enabled")
 	}
 
+	devMode := envBool("FANSFORYOU_DEV_MODE")
+
 	// The PornDB API configuration.
 	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
 	token := os.Getenv("PORNDB_API_TOKEN")
@@ -51,9 +53,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	services := []*provider.Service{
-		provider.NewService("porndb", "The FansForYou PornDB Provider", porndb.NewSource(logger, oapiClient), provider.WithLogger(logger)),
+	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", porndb.NewSource(logger, oapiClient), provider.WithLogger(logger), provider.WithDevMode(devMode))
+	if err != nil {
+		logger.Error("failed to construct PornDB provider", "err", err)
+		os.Exit(1)
 	}
+
+	services := []*provider.Service{porndbProvider}
 
 	handler := provider.NewHTTPHandler(services, logger)
 

@@ -39,11 +39,24 @@ const (
 	testTitle = "Test Provider"
 )
 
-var testIdentifier = ProviderIdentifier(testSlug)
+var testIdentifier = mustProviderIdentifier(testSlug, false)
+
+// mustProviderIdentifier builds a provider identifier, failing if slug is invalid.
+func mustProviderIdentifier(slug string, devMode bool) string {
+	id, err := ProviderIdentifier(slug, devMode)
+	if err != nil {
+		panic(err)
+	}
+
+	return id
+}
 
 // newTestService constructs a Service with the default test identity.
 func newTestService(source SceneSource, opts ...Option) *Service {
-	return NewService(testSlug, testTitle, source, opts...)
+	svc, err := NewService(testSlug, testTitle, source, opts...)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+
+	return svc
 }
 
 type fakeSource struct {
@@ -722,26 +735,47 @@ var _ = Describe("extractSceneID", func() {
 var _ = Describe("ProviderIdentifier", func() {
 	DescribeTable("builds the Plex provider identifier",
 		func(slug, want string) {
-			Expect(ProviderIdentifier(slug)).To(Equal(want))
+			got, err := ProviderIdentifier(slug, false)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal(want))
 		},
 		Entry("appends the slug", "porndb", "tv.plex.agents.custom.fansforyou.porndb"),
 		Entry("trims surrounding whitespace", "  example  ", "tv.plex.agents.custom.fansforyou.example"),
 		Entry("replaces invalid characters", "my provider!", "tv.plex.agents.custom.fansforyou.my.provider"),
-		Entry("returns the prefix for an empty slug", "", "tv.plex.agents.custom.fansforyou"),
+	)
+
+	It("appends .development when dev mode is enabled", func() {
+		got, err := ProviderIdentifier("porndb", true)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal("tv.plex.agents.custom.fansforyou.porndb.development"))
+	})
+
+	DescribeTable("rejects an empty slug",
+		func(slug string, devMode bool) {
+			_, err := ProviderIdentifier(slug, devMode)
+			Expect(err).To(HaveOccurred())
+		},
+		Entry("empty", "", false),
+		Entry("whitespace only", "   ", false),
+		Entry("only invalid characters", "!!!", false),
+		Entry("in dev mode", "", true),
 	)
 })
 
 var _ = Describe("NewService", func() {
 	It("rejects a nil source", func() {
-		Expect(func() { NewService("test", "Title", nil) }).To(Panic())
+		_, err := NewService("test", "Title", nil)
+		Expect(err).To(HaveOccurred())
 	})
 
 	It("rejects an empty slug", func() {
-		Expect(func() { NewService(" ", "Title", &fakeSource{}) }).To(Panic())
+		_, err := NewService(" ", "Title", &fakeSource{})
+		Expect(err).To(HaveOccurred())
 	})
 
 	It("rejects an empty title", func() {
-		Expect(func() { NewService("test", " ", &fakeSource{}) }).To(Panic())
+		_, err := NewService("test", " ", &fakeSource{})
+		Expect(err).To(HaveOccurred())
 	})
 })
 
@@ -776,6 +810,29 @@ var _ = Describe("Provider", func() {
 	It("serializes to JSON", func() {
 		_, err := json.Marshal(resp)
 		Expect(err).NotTo(HaveOccurred())
+	})
+})
+
+// --- dev mode --------------------------------------------------------------
+
+var _ = Describe("dev mode", func() {
+	It("reports development identity information when dev mode is enabled", func() {
+		svc := newTestService(&fakeSource{}, WithDevMode(true))
+		wantIdentifier := testIdentifier + ".development"
+		wantTitle := testTitle + " (Development)"
+
+		// identity exposed by the service
+		Expect(svc.Identifier()).To(Equal(wantIdentifier))
+		Expect(svc.Title()).To(Equal(wantTitle))
+
+		// identity in the Plex provider definition
+		prov := svc.Provider().MediaProvider
+		Expect(prov.Identifier).To(Equal(wantIdentifier))
+		Expect(prov.Title).To(Equal(wantTitle))
+		Expect(prov.Version).To(Equal(ProviderVersion))
+		Expect(prov.Types).To(HaveLen(1))
+		Expect(prov.Types[0].Type).To(Equal(plex.MetadataTypeMovie))
+		Expect(prov.Types[0].Scheme).To(ContainElement(plex.Scheme{Scheme: wantIdentifier}))
 	})
 })
 
@@ -994,9 +1051,10 @@ var _ = Describe("HTTP handler", func() {
 				idFound: true,
 				byID:    &sc,
 			}
-			svc := NewService(slug, title, src)
+			svc, err := NewService(slug, title, src)
+			Expect(err).NotTo(HaveOccurred())
 			base := "/" + slug
-			id := ProviderIdentifier(slug)
+			id := mustProviderIdentifier(slug, false)
 			Expect(svc.BasePath()).To(Equal(base))
 			handler := NewHTTPHandler([]*Service{svc}, nil)
 
