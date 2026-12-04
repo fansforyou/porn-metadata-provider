@@ -666,6 +666,21 @@ var _ = Describe("ParsePaging", func() {
 	)
 })
 
+var _ = Describe("matchQuery", func() {
+	DescribeTable("adds artist names from file paths",
+		func(req plex.MatchRequest, want string) {
+			Expect(matchQuery(req)).To(Equal(want))
+		},
+		Entry("artist in containing folder", plex.MatchRequest{Filename: "/pmvs/Nideroi/Breathtaking.mp4"}, "Nideroi Breathtaking"),
+		Entry("artist in containing folder with explicit title", plex.MatchRequest{Title: "Breathtaking", Filename: `C:\PMVs\Nideroi\Breathtaking.mp4`}, "Nideroi Breathtaking"),
+		Entry("artist in filename", plex.MatchRequest{Filename: "Nideroi - 2026-11-03 - Breathtaking.mp4"}, "Nideroi Breathtaking"),
+		Entry("artist in filename with explicit title", plex.MatchRequest{Title: "Breathtaking", Filename: "Nideroi - 2026-11-03 - Breathtaking.mp4"}, "Nideroi Breathtaking"),
+		Entry("skips PMVs containing folder", plex.MatchRequest{Filename: "/PMVs/Breathtaking.mp4"}, "Breathtaking"),
+		Entry("skips PMV containing folder case-insensitively", plex.MatchRequest{Filename: "/pmv/Breathtaking.mp4"}, "Breathtaking"),
+		Entry("skips PMVs containing folder case-insensitively", plex.MatchRequest{Filename: `/PmVs\Breathtaking.mp4`}, "Breathtaking"),
+	)
+})
+
 var _ = Describe("titleFromFilename", func() {
 	DescribeTable("derives a title from a path",
 		func(in, want string) {
@@ -676,6 +691,22 @@ var _ = Describe("titleFromFilename", func() {
 		Entry("keeps a bare filename", "scene.mp4", "scene"),
 		Entry("returns empty for an empty path", "", ""),
 	)
+})
+
+var _ = Describe("SceneToPlexMatch", func() {
+	It("adds artist to match display without changing imported metadata title", func() {
+		sc := scene.Scene{
+			GUID:  "668fd90390c393c83960a0ae",
+			Title: "BREATHTAKING",
+			Site:  &scene.Site{Name: "Nideroi"},
+		}
+
+		match := SceneToPlexMatch(sc, testIdentifier, slog.Default())
+		metadata := SceneToPlexMetadata(sc, testIdentifier, slog.Default())
+
+		Expect(match.Title).To(Equal("BREATHTAKING by Nideroi"))
+		Expect(metadata.Title).To(Equal("BREATHTAKING"))
+	})
 })
 
 var _ = Describe("extractSceneID", func() {

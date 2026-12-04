@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/plex"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
@@ -428,7 +429,7 @@ func (s *Service) matchByGuid(ctx context.Context, guid string, paging plex.Pagi
 	// A direct hit is a single result; ignore any page offset.
 	paging.Start = 0
 
-	return s.page([]scene.Scene{sc}, 1, paging), true, nil
+	return s.page([]scene.Scene{sc}, 1, paging, true), true, nil
 }
 
 // matchPage builds the match MediaContainer, honoring manual vs best-only.
@@ -438,10 +439,10 @@ func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.
 		// requested page offset.
 		paging.Start = 0
 		if len(result.Scenes) == 0 {
-			return s.page(nil, 0, paging)
+			return s.page(nil, 0, paging, true)
 		}
 
-		return s.page(result.Scenes[:1], 1, paging)
+		return s.page(result.Scenes[:1], 1, paging, true)
 	}
 
 	total := len(result.Scenes)
@@ -449,7 +450,7 @@ func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.
 		total = result.Total
 	}
 
-	return s.page(result.Scenes, total, paging)
+	return s.page(result.Scenes, total, paging, true)
 }
 
 func validScenes(scenes []scene.Scene) []scene.Scene {
@@ -503,11 +504,110 @@ func normalizePaging(p plex.Paging, defaultSize int) plex.Paging {
 
 func matchQuery(req plex.MatchRequest) string {
 	query := strings.TrimSpace(req.Title)
+	filenameBase := titleFromFilename(req.Filename)
+	parsedFilename := parseSceneName(req.Filename)
+	parsedQuery := parseSceneName(query)
+
 	if query == "" {
-		query = titleFromFilename(req.Filename)
+		query = parsedFilename.title
+	}
+	if query == "" {
+		query = filenameBase
+	}
+	if strings.EqualFold(query, filenameBase) {
+		query = parsedFilename.title
+	}
+	if parsedQuery.artist != "" {
+		query = parsedQuery.title
 	}
 
-	return query
+	artist := parsedFilename.artist
+	if parsedQuery.artist != "" {
+		artist = parsedQuery.artist
+	}
+	if artist != "" {
+		query = addArtistToQuery(query, artist)
+	}
+
+	return strings.TrimSpace(query)
+}
+
+type sceneName struct {
+	artist string
+	title  string
+}
+
+func parseSceneName(raw string) sceneName {
+	name := titleFromFilename(raw)
+	parsed := sceneName{title: strings.TrimSpace(name)}
+	parsed.artist = artistFromFilename(raw)
+
+	parts := strings.Split(name, " - ")
+	if len(parts) >= 3 && isSceneDate(parts[1]) {
+		parsed.artist = strings.TrimSpace(parts[0])
+		parsed.title = strings.TrimSpace(strings.Join(parts[2:], " - "))
+	}
+
+	return parsed
+}
+
+func artistFromFilename(raw string) string {
+	name := titleFromFilename(raw)
+	parts := strings.Split(name, " - ")
+	if len(parts) >= 3 && isSceneDate(parts[1]) {
+		return strings.TrimSpace(parts[0])
+	}
+
+	if artist := artistFromContainingFolder(raw); artist != "" {
+		return artist
+	}
+
+	return ""
+}
+
+func artistFromContainingFolder(raw string) string {
+	name := titleFromFilename(raw)
+	if name == "" {
+		return ""
+	}
+
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), `\`, "/")
+	parts := strings.Split(normalized, "/")
+	if len(parts) < 2 {
+		return ""
+	}
+
+	folder := strings.TrimSpace(parts[len(parts)-2])
+	if folder == "" || folder == "." || folder == ".." ||
+		strings.EqualFold(folder, "pmvs") || strings.EqualFold(folder, "pmv") ||
+		strings.EqualFold(folder, name) {
+		return ""
+	}
+
+	return folder
+}
+
+func isSceneDate(s string) bool {
+	_, err := time.Parse("2006-01-02", strings.TrimSpace(s))
+
+	return err == nil
+}
+
+func addArtistToQuery(query, artist string) string {
+	query = strings.TrimSpace(query)
+	artist = strings.TrimSpace(artist)
+	if query == "" {
+		return artist
+	}
+	if artist == "" || containsFold(query, artist) {
+		return query
+	}
+
+	return artist + " " + query
+}
+
+func containsFold(s, substr string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
 
 // searchWithFallback runs a scene search, retrying once without a year on the
@@ -538,7 +638,7 @@ func (s *Service) searchWithFallback(ctx context.Context, q scene.SearchQuery) (
 	return res, false, q, nil
 }
 
-func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging) plex.MediaContainer {
+func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, match bool) plex.MediaContainer {
 	paging = normalizePaging(paging, s.pageSizeOrDefault())
 	start := paging.Start
 	if start > len(scenes) {
@@ -556,7 +656,11 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging) plex
 		if !hasUsableGUID(sc) {
 			continue
 		}
-		md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
+		if match {
+			md = append(md, SceneToPlexMatch(sc, s.identifier, s.logger))
+		} else {
+			md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
+		}
 	}
 
 	return plex.MediaContainer{

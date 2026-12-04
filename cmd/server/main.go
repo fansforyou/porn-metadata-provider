@@ -17,6 +17,7 @@ import (
 	"github.com/subosito/gotenv"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 )
 
@@ -53,7 +54,13 @@ func main() {
 	}
 	defer closePerformerCache()
 
-	services := []*provider.Service{porndbProvider}
+	pmvhavenProvider, err := pmvhavenProviderService(cfg, logger, http.DefaultClient)
+	if err != nil {
+		logger.Error("failed to construct PMVHaven provider", "err", err)
+		os.Exit(1)
+	}
+
+	services := []*provider.Service{porndbProvider, pmvhavenProvider}
 
 	handler := provider.NewHTTPHandler(services, logger)
 
@@ -133,6 +140,8 @@ type Config struct {
 	Port           string `env:"PORT" envDefault:"3000"`
 	PornDBBaseURL  string `env:"PORNDB_BASE_URL" envDefault:"https://api.theporndb.net"`
 	PornDBAPIToken string `env:"PORNDB_API_TOKEN"`
+
+	PMVHavenBaseURL string `env:"PMVHAVEN_BASE_URL" envDefault:"https://pmvhaven.com"`
 }
 
 func parseBool(v string) (any, error) {
@@ -180,6 +189,20 @@ func pornDBProviderService(cfg Config, logger *slog.Logger, httpClient *http.Cli
 	}
 
 	return porndbProvider, cachingPerformerLookup.Close, nil
+}
+
+func pmvhavenProviderService(cfg Config, logger *slog.Logger, httpClient *http.Client) (*provider.Service, error) {
+	source, err := pmvhaven.NewSource(logger, cfg.PMVHavenBaseURL, httpClient, httpTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("failed to construct PMVHaven source: %w", err)
+	}
+
+	p, err := provider.NewService("pmvhaven", "The FansForYou PMVHaven Provider", source, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
+	if err != nil {
+		return nil, fmt.Errorf("failed to construct PMVHaven provider service: %w", err)
+	}
+
+	return p, nil
 }
 
 // noopClose is a no-op closer.

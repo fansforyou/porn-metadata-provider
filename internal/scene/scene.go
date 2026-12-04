@@ -1,9 +1,9 @@
 // Package scene defines the provider-agnostic scene domain model.
 //
-// Metadata backends (currently The PornDB) translate their native resources
-// into these types; the Plex layer consumes only this model. Keeping this
-// separate from any one backend's generated API types lets additional scene
-// sources be added without touching Plex output.
+// Metadata backends (The PornDB, PMVHaven, ...) translate their native
+// resources into these types; the Plex layer consumes only this model. Keeping
+// this separate from any one backend's API types lets additional scene sources
+// be added without touching Plex output.
 package scene
 
 import (
