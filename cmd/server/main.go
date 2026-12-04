@@ -40,11 +40,12 @@ func main() {
 	// Server configuration.
 	port := envOr("PORT", "3000")
 
-	porndbProvider, err := pornDBProviderService(devMode, logger, http.DefaultClient)
+	porndbProvider, closePerformerCache, err := pornDBProviderService(devMode, logger, http.DefaultClient)
 	if err != nil {
 		logger.Error("failed to construct PornDB provider", "err", err)
 		os.Exit(1)
 	}
+	defer closePerformerCache()
 
 	services := []*provider.Service{porndbProvider}
 
@@ -134,8 +135,10 @@ func envBool(key string) bool {
 	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
-// pornDBProviderService constructs a PornDB provider service.
-func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.Client) (*provider.Service, error) {
+// pornDBProviderService constructs a PornDB provider service. The returned
+// closer releases the in-memory performer lookup cache and must be called on
+// shutdown.
+func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.Client) (*provider.Service, func(), error) {
 	// The PornDB API configuration.
 	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
 	token := os.Getenv("PORNDB_API_TOKEN")
@@ -151,12 +154,22 @@ func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.C
 	}
 
 	performerLookup := porndb.NewOpenAPIPerformerLookup(oapiClient, logger)
-	performerResolver := porndb.NewPornDBPerformerResolver(logger, performerLookup)
+	// In-memory caching of PornDB performer lookups (Ristretto, 15m TTL).
+	cachingPerformerLookup, err := porndb.NewCachingPerformerLookup(performerLookup)
+	if err != nil {
+		return nil, noopClose, fmt.Errorf("failed to construct performer lookup cache: %w", err)
+	}
+	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
 	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
 	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", pornDBSource, provider.WithLogger(logger), provider.WithDevMode(devMode))
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+		cachingPerformerLookup.Close()
+
+		return nil, noopClose, fmt.Errorf("failed to construct PornDB provider service: %w", err)
 	}
 
-	return porndbProvider, nil
+	return porndbProvider, cachingPerformerLookup.Close, nil
 }
+
+// noopClose is a no-op closer.
+func noopClose() {}
