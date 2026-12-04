@@ -21,35 +21,10 @@ type Source struct {
 	performerResolver PerformerResolver
 }
 
-// SourceOption configures a Source.
-type SourceOption func(*Source)
-
-// WithPerformerResolver injects the PerformerResolver used to resolve
-// performers. Defaults to a PornDB-backed resolver; inject a wrapping
-// implementation (e.g. in-memory caching) here.
-func WithPerformerResolver(r PerformerResolver) SourceOption {
-	return func(s *Source) { s.performerResolver = r }
-}
-
-// WithPerformerLookup injects a PerformerLookup for the default
-// PornDB-backed PerformerResolver. Use this to plug in a caching
-// PerformerLookup without replacing performer resolution itself.
-func WithPerformerLookup(lookup PerformerLookup) SourceOption {
-	return func(s *Source) {
-		s.performerResolver = NewPornDBPerformerResolver(s.logger, lookup)
-	}
-}
-
 // NewSource constructs a Source backed by a PornDB OpenAPI client. logger
 // receives diagnostics and must be non-nil.
-func NewSource(logger *slog.Logger, client *openapi.Client, opts ...SourceOption) *Source {
-	s := &Source{client: client, logger: logger}
-	s.performerResolver = NewPornDBPerformerResolver(logger, NewOpenAPIPerformerLookup(client, logger))
-	for _, o := range opts {
-		o(s)
-	}
-
-	return s
+func NewSource(logger *slog.Logger, client *openapi.Client, performerResolver PerformerResolver) *Source {
+	return &Source{client: client, logger: logger, performerResolver: performerResolver}
 }
 
 // SearchScenes implements SceneSource.

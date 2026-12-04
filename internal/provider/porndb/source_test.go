@@ -36,7 +36,10 @@ func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *Sou
 	oapiClient, err := buildOAPIClient(srv)
 	Expect(err).ToNot(HaveOccurred())
 
-	return NewSource(logger, oapiClient)
+	performerLookup := NewOpenAPIPerformerLookup(oapiClient, slog.Default())
+	performerResolver := NewPornDBPerformerResolver(slog.Default(), performerLookup)
+
+	return NewSource(logger, oapiClient, performerResolver)
 }
 
 func buildOAPIClient(srv *httptest.Server) (*openapi.Client, error) {
@@ -241,7 +244,10 @@ var _ = Describe("Source", func() {
 			oapiClient, err := buildOAPIClient(srv)
 			Expect(err).ToNot(HaveOccurred())
 
-			src := NewSource(testLogger(), oapiClient)
+			performerLookup := NewOpenAPIPerformerLookup(oapiClient, slog.Default())
+			performerResolver := NewPornDBPerformerResolver(slog.Default(), performerLookup)
+
+			src := NewSource(testLogger(), oapiClient, performerResolver)
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
 			Expect(err).NotTo(HaveOccurred())
@@ -259,7 +265,10 @@ var _ = Describe("Source", func() {
 			oapiClient, err := buildOAPIClient(srv)
 			Expect(err).ToNot(HaveOccurred())
 
-			src := NewSource(testLogger(), oapiClient)
+			performerLookup := NewOpenAPIPerformerLookup(oapiClient, slog.Default())
+			performerResolver := NewPornDBPerformerResolver(slog.Default(), performerLookup)
+
+			src := NewSource(testLogger(), oapiClient, performerResolver)
 
 			_, found, err := src.GetSceneByID(context.Background(), "nope")
 			Expect(err).NotTo(HaveOccurred())
@@ -520,7 +529,10 @@ var _ = Describe("performer picture fallback", func() {
 		// nil client makes GetPerformer panic inside the concurrent mapping;
 		// the recovered panic must not crash the test, and the panicking
 		// performer is dropped while siblings are kept.
-		src := NewSource(testLogger(), nil)
+		performerLookup := NewOpenAPIPerformerLookup(nil, slog.Default())
+		performerResolver := NewPornDBPerformerResolver(slog.Default(), performerLookup)
+
+		src := NewSource(testLogger(), nil, performerResolver)
 
 		in := []openapi.PerformerResource{
 			{Name: openapi.NewOptString("Bad Performer"), ID: openapi.NewOptString("bad")},                        // triggers panic in lookup

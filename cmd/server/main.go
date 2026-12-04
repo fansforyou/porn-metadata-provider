@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -36,24 +37,10 @@ func main() {
 
 	devMode := envBool("FANSFORYOU_DEV_MODE")
 
-	// The PornDB API configuration.
-	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
-	token := os.Getenv("PORNDB_API_TOKEN")
-
 	// Server configuration.
 	port := envOr("PORT", "3000")
 
-	if token == "" {
-		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
-	}
-
-	oapiClient, err := porndb.BuildOAPIClient(http.DefaultClient, httpTimeout, baseURL, token)
-	if err != nil {
-		logger.Error("failed to construct PornDB OpenAPI client", "err", err)
-		os.Exit(1)
-	}
-
-	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", porndb.NewSource(logger, oapiClient), provider.WithLogger(logger), provider.WithDevMode(devMode))
+	porndbProvider, err := pornDBProviderService(devMode, logger, http.DefaultClient)
 	if err != nil {
 		logger.Error("failed to construct PornDB provider", "err", err)
 		os.Exit(1)
@@ -145,4 +132,31 @@ func envBool(key string) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
 
 	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+// pornDBProviderService constructs a PornDB provider service.
+func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.Client) (*provider.Service, error) {
+	// The PornDB API configuration.
+	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
+	token := os.Getenv("PORNDB_API_TOKEN")
+
+	if token == "" {
+		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
+	}
+
+	oapiClient, err := porndb.BuildOAPIClient(httpClient, httpTimeout, baseURL, token)
+	if err != nil {
+		logger.Error("failed to construct PornDB OpenAPI client", "err", err)
+		os.Exit(1)
+	}
+
+	performerLookup := porndb.NewOpenAPIPerformerLookup(oapiClient, logger)
+	performerResolver := porndb.NewPornDBPerformerResolver(logger, performerLookup)
+	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
+	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", pornDBSource, provider.WithLogger(logger), provider.WithDevMode(devMode))
+	if err != nil {
+		return nil, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+	}
+
+	return porndbProvider, nil
 }
