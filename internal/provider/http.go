@@ -266,19 +266,25 @@ func logCompletedRequest(logger *slog.Logger, r *http.Request, status int) {
 }
 
 // sensitiveQueryParams are query parameters whose values must not be logged.
-var sensitiveQueryParams = []string{"X-Plex-Token", "x-plex-token", "token", "api_key", "apikey"}
+var sensitiveQueryParams = map[string]struct{}{
+	"x-plex-token": {},
+	"token":        {},
+	"api_key":      {},
+	"apikey":       {},
+}
 
 // redactedRequestURI returns the request URI with known-sensitive query
-// parameters masked.
+// parameters masked. Parameter names are matched case-insensitively.
 func redactedRequestURI(r *http.Request) string {
 	u := *r.URL
 	q := u.Query()
 	redacted := false
-	for _, key := range sensitiveQueryParams {
-		if q.Has(key) {
-			q.Set(key, "REDACTED")
-			redacted = true
+	for key := range q {
+		if _, ok := sensitiveQueryParams[strings.ToLower(key)]; !ok {
+			continue
 		}
+		q.Set(key, "REDACTED")
+		redacted = true
 	}
 	if !redacted {
 		return r.URL.RequestURI()
@@ -295,18 +301,28 @@ func logRequestBody(logger *slog.Logger, r *http.Request) {
 	}
 
 	const maxLogged = 64 << 10
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxLogged+1))
+	orig := r.Body
+	body, err := io.ReadAll(io.LimitReader(orig, maxLogged+1))
+	// Restore everything read plus whatever remains, even on a read error, so
+	// the handler never decodes a truncated body. Closing the replay reader
+	// closes the original body.
+	r.Body = replayBody{Reader: io.MultiReader(bytes.NewReader(body), orig), Closer: orig}
 	if err != nil {
 		logger.Debug("failed to read request body", "err", err)
 
 		return
 	}
-	// Restore the bytes read plus whatever remains after the limit.
-	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
 
 	truncated := len(body) > maxLogged
 	if truncated {
 		body = body[:maxLogged]
 	}
 	logger.Debug("plex match request body", "body", string(body), "truncated", truncated)
+}
+
+// replayBody replays buffered request bytes and then delegates to the original
+// body for both remaining reads and Close.
+type replayBody struct {
+	io.Reader
+	io.Closer
 }

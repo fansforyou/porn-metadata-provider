@@ -91,8 +91,7 @@ func main() {
 	select {
 	case err := <-errCh:
 		logger.Error("server error", "err", err)
-
-		return
+		os.Exit(1)
 	case <-stop:
 		logger.Info("shutting down")
 	}
@@ -129,7 +128,9 @@ func loadDotenv(logger *slog.Logger) {
 	case errors.Is(err, os.ErrNotExist):
 		logger.Info("no .env file found; using process environment")
 	default:
-		logger.Warn("failed to load .env; using process environment", "err", err)
+		// gotenv includes the offending source line in parse errors, which may
+		// contain a secret; log only that loading failed.
+		logger.Warn("failed to load .env; using process environment")
 	}
 }
 

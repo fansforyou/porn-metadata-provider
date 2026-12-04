@@ -210,6 +210,40 @@ var _ = Describe("fixporndbspec", func() {
 		})
 	})
 
+	Describe("deepObject parameter maps", func() {
+		It("gives empty object deepObject parameters string-map values", func() {
+			doc := decodeSpec(`{
+				"components": {"parameters": {
+					"Performers": {"style": "deepObject", "schema": {"type": "object", "description": "performers"}},
+					"Tags": {"style": "deepObject", "schema": {"type": "object", "additionalProperties": {"type": "string"}}},
+					"Page": {"in": "query", "schema": {"type": "integer"}}
+				}}
+			}`)
+
+			applied, err := fixDeepObjectParameters(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeTrue())
+
+			params := doc["components"].(map[string]any)["parameters"].(map[string]any)
+			performers := params["Performers"].(map[string]any)["schema"].(map[string]any)
+			Expect(performers["additionalProperties"]).To(Equal(map[string]any{"type": "string"}))
+			tags := params["Tags"].(map[string]any)["schema"].(map[string]any)
+			Expect(tags["additionalProperties"]).To(Equal(map[string]any{"type": "string"}))
+			page := params["Page"].(map[string]any)["schema"].(map[string]any)
+			Expect(page).NotTo(HaveKey("additionalProperties"))
+
+			applied, err = fixDeepObjectParameters(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeFalse())
+		})
+
+		It("is a no-op when there are no parameters", func() {
+			applied, err := fixDeepObjectParameters(decodeSpec(`{}`))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeFalse())
+		})
+	})
+
 	Describe("applyFixers", func() {
 		It("repairs a document containing every defect and is idempotent", func() {
 			doc := decodeSpec(`{

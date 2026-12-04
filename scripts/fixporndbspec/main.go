@@ -24,6 +24,10 @@
 //  6. `SiteResource.network` and `parent` reference `SiteResource` but the API
 //     returns `null` for them. They are unused here, so they are made
 //     free-form to accept an object or null.
+//  7. The deepObject query parameters `performers` and `tags` are declared as
+//     empty objects. ogen generates decoding code that `go vet` reports as
+//     unreachable; declaring them as string-valued maps matches the examples
+//     and produces ordinary map code.
 //
 // The fixer fails if it detects one of these defects but cannot repair it,
 // rather than silently leaving a broken spec behind.
@@ -57,6 +61,7 @@ var fixers = []fixer{
 	{name: "nullable format", apply: fixNullableFormat},
 	{name: "SceneResource.links", apply: fixSceneResourceLinks},
 	{name: "SiteResource self-references", apply: fixSiteResourceSelfReferences},
+	{name: "deepObject parameter maps", apply: fixDeepObjectParameters},
 }
 
 func main() {
@@ -331,6 +336,40 @@ func fixSceneResourceLinks(doc map[string]any) (bool, error) {
 // free-form: they reference SiteResource but the API returns null.
 func fixSiteResourceSelfReferences(doc map[string]any) (bool, error) {
 	return makeFreeForm(doc, "SiteResource", "network", "parent")
+}
+
+// fixDeepObjectParameters gives empty object deepObject query parameters a
+// concrete string-map shape. ogen otherwise emits a fieldless struct whose URI
+// decoder contains unreachable code, and the examples show string values.
+func fixDeepObjectParameters(doc map[string]any) (bool, error) {
+	components, _ := doc["components"].(map[string]any)
+	params, _ := components["parameters"].(map[string]any)
+
+	applied := false
+	for name, rawParam := range params {
+		param, ok := rawParam.(map[string]any)
+		if !ok || param["style"] != "deepObject" {
+			continue
+		}
+		schema, ok := param["schema"].(map[string]any)
+		if !ok || schema["type"] != "object" {
+			continue
+		}
+		if _, hasProperties := schema["properties"]; hasProperties {
+			continue
+		}
+		if _, hasAdditional := schema["additionalProperties"]; hasAdditional {
+			continue
+		}
+
+		schema["additionalProperties"] = map[string]any{"type": "string"}
+		if _, ok := schema["additionalProperties"]; !ok {
+			return applied, fmt.Errorf("%s: failed to add additionalProperties", name)
+		}
+		applied = true
+	}
+
+	return applied, nil
 }
 
 // makeFreeForm replaces the named properties of a schema with an unconstrained

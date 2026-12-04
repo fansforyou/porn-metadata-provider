@@ -71,6 +71,10 @@ The upstream `porndb-specs.json` is not consumable by OpenAPI 3.0 tooling
 6. **Null self-references.** `SiteResource.network` and `SiteResource.parent`
    reference `SiteResource`, but the API returns `null` for them. They are
    unused here, so they are made free-form to accept either an object or null.
+7. **Empty deepObject parameters.** The `performers` and `tags` query parameters
+   are `deepObject` maps declared as empty objects. `ogen` emits a fieldless
+   struct whose URI decoder contains unreachable code (flagged by `go vet`), so
+   they are declared as string-valued maps, matching the spec's examples.
 
 Everything else (all `$ref`s resolve; no other duplicate parameters) validates.
 (The upstream file itself is valid JSON; only its OpenAPI semantics are broken.)

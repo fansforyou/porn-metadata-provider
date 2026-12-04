@@ -13,16 +13,15 @@ import (
 
 // Scene is a single video scene.
 type Scene struct {
-	// GUID is the source-unique identifier (e.g. a The PornDB UUID); a
-	// provider-agnostic "provider://id" guid string.
+	// GUID is the source-unique identifier (e.g. a The PornDB UUID). It is
+	// opaque to the Plex layer apart from being used as the Plex ratingKey.
 	//
 	// REQUIRED: every scene produced by a SceneSource must have a non-empty
 	// GUID; sources that cannot provide a stable id should not emit the
-	// scene. The Plex layer maps GUID to a sanitized ratingKey, so sources
-	// should provide ids containing ASCII letters, numbers, dashes and
-	// underscores where possible. The provider constructs and owns the GUID
-	// format; the scene/Plex layer treats it as opaque except for
-	// sanitizing the key.
+	// scene. The id must already be a valid Plex ratingKey: ASCII letters,
+	// numbers, dashes and underscores only. The provider drops scenes whose
+	// id would otherwise be rewritten, because the rewritten key could not be
+	// resolved back to the source id for metadata lookups.
 	GUID string
 	// Title is the scene title shown by Plex.
 	Title string
@@ -96,7 +95,9 @@ type SearchQuery struct {
 	// Filename is the underlying media file name, if any (already reduced to a
 	// base name by the caller or provided raw; sources should tolerate raw).
 	Filename string
-	// Guid is an external identifier hint (e.g. "porndb://scene/<id>").
+	// Guid is an external identifier hint for the source (for example an
+	// external provider URL); it is not a direct scene id unless the caller
+	// scopes it to the source's own GUID scheme.
 	Guid string
 	// Limit caps the number of results returned; 0 means source default.
 	Limit int

@@ -176,19 +176,13 @@ func (s *Service) Provider() plex.MediaProviderResponse {
 	}
 }
 
-// MatchRequestHints carries contextual hints extracted from a match request.
-type MatchRequestHints struct {
-	Title    string
-	Year     int
-	Filename string
-	Guid     string
-}
-
 // Match implements the Plex match feature for movie scenes.
 //
 // Only type=1 (movie) requests are supported; anything else returns an empty
 // MediaContainer. Results are ordered best-first; when manual is false only
-// the single best match is returned. Paging is applied.
+// the single best match is returned. Paging is applied. MatchRequest's
+// IncludeAdult hint is intentionally ignored: this provider only serves adult
+// content.
 func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.Paging) (plex.MediaContainer, error) {
 	paging = normalizePaging(paging, s.pageSizeOrDefault())
 	empty := s.container(nil, 0, paging)
@@ -232,8 +226,9 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 		return empty, nil
 	}
 
-	// Fetch only the upstream page the caller needs. Over-fetching a page
-	// window would exceed PornDB's per_page limit for deep pages.
+	// Fetch only the upstream pages the caller needs. A requested window that
+	// does not start on an upstream page boundary can span two pages; fetch
+	// both, but never over-fetch a whole page window (PornDB caps per_page).
 	limit, page, skip := upstreamPage(manual, paging)
 	s.logger.Debug("plex match searching",
 		"query", query,
@@ -243,7 +238,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 		"skip", skip,
 	)
 
-	result, found, err := s.searchWithFallback(ctx, scene.SearchQuery{
+	result, found, effectiveQ, err := s.searchWithFallback(ctx, scene.SearchQuery{
 		Title:    query,
 		Year:     year,
 		Filename: req.Filename,
@@ -258,24 +253,58 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 		return empty, err
 	}
 
-	// Drop the leading items the caller already paged past within this
-	// upstream page before filtering unusable scenes.
-	result.Scenes = applySkip(result.Scenes, skip)
+	rawScenes, total, err := s.matchWindow(ctx, manual, page, skip, limit, effectiveQ, result)
+	if err != nil {
+		s.logger.Debug("plex match search failed", "query", query, "year", effectiveQ.Year, "err", err)
 
-	scenes := validScenes(result.Scenes)
-	s.logger.Debug("plex match search results",
-		"query", query,
-		"year", year,
-		"found", found,
-		"scenes", len(scenes),
-		"titles", sceneTitles(scenes),
-		"total", result.Total,
-	)
-	if !found || len(scenes) == 0 {
-		return empty, nil
+		return empty, err
 	}
 
-	return s.buildMatchPage(manual, paging, scenes, result.Total), nil
+	scenes := validScenes(rawScenes)
+	if s.logger.Enabled(ctx, slog.LevelDebug) {
+		s.logger.Debug("plex match search results",
+			"query", query,
+			"year", year,
+			"found", found,
+			"scenes", len(scenes),
+			"titles", sceneTitles(scenes),
+			"total", total,
+		)
+	}
+
+	// An empty page is not the same as no match; buildMatchPage preserves a
+	// known total so Plex can still page through the remaining results.
+	return s.buildMatchPage(manual, paging, scenes, total), nil
+}
+
+// matchWindow assembles the raw scene window for the requested page, fetching
+// the following upstream page when the start is not page-aligned. The window is
+// sliced before unusable scenes are dropped so padding from the next page
+// cannot pull in items past the caller's page.
+func (s *Service) matchWindow(
+	ctx context.Context,
+	manual bool,
+	page, skip, limit int,
+	q scene.SearchQuery,
+	result scene.SearchResult,
+) ([]scene.Scene, int, error) {
+	rawScenes := result.Scenes
+	total := result.Total
+
+	if manual && skip > 0 {
+		nextQ := q
+		nextQ.Page = page + 1
+		next, _, err := s.source.SearchScenes(ctx, nextQ)
+		if err != nil {
+			return nil, 0, err
+		}
+		if next.Total > total {
+			total = next.Total
+		}
+		rawScenes = append(append([]scene.Scene{}, rawScenes...), next.Scenes...)
+	}
+
+	return applyLimit(applySkip(rawScenes, skip), limit), total, nil
 }
 
 // upstreamPage returns the source fetch parameters for a match page.
@@ -297,6 +326,18 @@ func applySkip(scenes []scene.Scene, skip int) []scene.Scene {
 	}
 
 	return scenes[skip:]
+}
+
+// applyLimit keeps at most n leading items.
+func applyLimit(scenes []scene.Scene, n int) []scene.Scene {
+	if n < 0 {
+		n = 0
+	}
+	if len(scenes) > n {
+		return scenes[:n]
+	}
+
+	return scenes
 }
 
 func (s *Service) buildMatchPage(manual bool, paging plex.Paging, scenes []scene.Scene, total int) plex.MediaContainer {
@@ -366,6 +407,9 @@ func (s *Service) matchPage(result scene.SearchResult, manual bool, paging plex.
 		// Automatic matches return only the best result, regardless of the
 		// requested page offset.
 		paging.Start = 0
+		if len(result.Scenes) == 0 {
+			return s.page(nil, 0, paging)
+		}
 
 		return s.page(result.Scenes[:1], 1, paging)
 	}
@@ -390,11 +434,14 @@ func validScenes(scenes []scene.Scene) []scene.Scene {
 	return out
 }
 
-// hasUsableGUID reports whether a scene can be addressed by Plex. A source id
-// that sanitizes to an empty ratingKey would otherwise produce an unrouteable
-// metadata item.
+// hasUsableGUID reports whether a scene can be addressed by Plex. The source id
+// is also the Plex ratingKey used for later metadata lookups, so ids that
+// sanitization would change are unusable: a rewritten key would not round-trip
+// back to the source id.
 func hasUsableGUID(sc scene.Scene) bool {
-	return sc.GUID != "" && SceneRatingKey(sc) != ""
+	id := strings.TrimSpace(sc.GUID)
+
+	return id != "" && SceneRatingKey(sc) == id
 }
 
 // normalizePaging clamps paging values to supported bounds. A non-positive
@@ -433,23 +480,32 @@ func matchQuery(req plex.MatchRequest) string {
 	return query
 }
 
-func (s *Service) searchWithFallback(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+// searchWithFallback runs a scene search, retrying once without a year on the
+// first page. It returns the query that produced the result so a caller can
+// fetch the matching next page. A year filter can over-constrain PornDB.
+func (s *Service) searchWithFallback(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, scene.SearchQuery, error) {
 	res, found, err := s.source.SearchScenes(ctx, q)
 	if err != nil {
-		return scene.SearchResult{}, false, err
+		return scene.SearchResult{}, false, q, err
 	}
 	if found {
-		return res, true, nil
+		return res, true, q, nil
 	}
-	// Retry without a year restriction, which can over-constrain PornDB.
-	if q.Year > 0 {
+
+	// Retry without a year restriction, which can over-constrain PornDB. Only
+	// the first page can justify changing the result set; deep pages must not
+	// silently fall back to a different query. A known total means the page is
+	// merely empty, not that the query found nothing.
+	if q.Year > 0 && q.Page <= 1 && res.Total == 0 {
 		s.logger.Debug("plex match retrying without year", "query", q.Title, "year", q.Year)
 		q.Year = 0
 
-		return s.source.SearchScenes(ctx, q)
+		res, found, err = s.source.SearchScenes(ctx, q)
+
+		return res, found, q, err
 	}
 
-	return scene.SearchResult{}, false, nil
+	return res, false, q, nil
 }
 
 func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging) plex.MediaContainer {
@@ -586,9 +642,9 @@ func titleFromFilename(name string) string {
 }
 
 // ParsePaging extracts Plex paging parameters from header or query strings.
-// start is 1-based on the wire and normalized to a 0-based offset; a wire
-// value of 0 is also treated as offset 0. Values are clamped to keep upstream
-// queries bounded.
+// Plex media providers send a 1-based X-Plex-Container-Start (default 1), so
+// wire value 1 maps to offset 0. A wire value of 0 is also treated as offset 0.
+// Values are clamped to keep upstream queries bounded.
 func ParsePaging(startRaw, sizeRaw string, defaultSize int) plex.Paging {
 	p := plex.Paging{Start: 0, Size: defaultSize}
 	if startRaw != "" {

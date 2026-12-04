@@ -6757,38 +6757,38 @@ func decodeListTagsParams(args [0]string, argsEscaped bool, r *http.Request) (pa
 
 // SearchJavParams is parameters of searchJav operation.
 type SearchJavParams struct {
-	CategoryID          OptInt                 `json:",omitempty,omitzero"`
-	Date                OptString              `json:",omitempty,omitzero"`
-	DateOperation       OptSearchOperationEnum `json:",omitempty,omitzero"`
-	DirectorAnd         OptBool                `json:",omitempty,omitzero"`
-	DirectorID          OptInt                 `json:",omitempty,omitzero"`
-	Directors           []string               `json:",omitempty"`
-	Duration            OptInt                 `json:",omitempty,omitzero"`
-	ExternalID          OptString              `json:",omitempty,omitzero"`
-	Hash                OptString              `json:",omitempty,omitzero"`
-	HashType            OptSceneHashEnum       `json:",omitempty,omitzero"`
-	IsCollected         OptBool                `json:",omitempty,omitzero"`
-	IsFavourite         OptBool                `json:",omitempty,omitzero"`
-	OrderBy             OptSearchOrderEnum     `json:",omitempty,omitzero"`
-	Parse               OptString              `json:",omitempty,omitzero"`
-	PerPage             OptInt                 `json:",omitempty,omitzero"`
-	PerformerAnd        OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderAnd  OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderOnly OptBool                `json:",omitempty,omitzero"`
-	PerformerGenders    []string               `json:",omitempty"`
-	PerformerID         OptInt                 `json:",omitempty,omitzero"`
-	Performers          *SceneSearchRequestPerformers
-	Q                   OptString                  `json:",omitempty,omitzero"`
-	Site                OptString                  `json:",omitempty,omitzero"`
-	SiteID              OptInt                     `json:",omitempty,omitzero"`
-	SiteOperation       OptSearchSiteOperationEnum `json:",omitempty,omitzero"`
-	Sku                 OptString                  `json:",omitempty,omitzero"`
-	TagAnd              OptBool                    `json:",omitempty,omitzero"`
-	Tags                *SceneSearchRequestTags
-	Title               OptString `json:",omitempty,omitzero"`
-	URL                 OptString `json:",omitempty,omitzero"`
-	Year                OptInt    `json:",omitempty,omitzero"`
-	Page                OptInt    `json:",omitempty,omitzero"`
+	CategoryID          OptInt                          `json:",omitempty,omitzero"`
+	Date                OptString                       `json:",omitempty,omitzero"`
+	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
+	DirectorAnd         OptBool                         `json:",omitempty,omitzero"`
+	DirectorID          OptInt                          `json:",omitempty,omitzero"`
+	Directors           []string                        `json:",omitempty"`
+	Duration            OptInt                          `json:",omitempty,omitzero"`
+	ExternalID          OptString                       `json:",omitempty,omitzero"`
+	Hash                OptString                       `json:",omitempty,omitzero"`
+	HashType            OptSceneHashEnum                `json:",omitempty,omitzero"`
+	IsCollected         OptBool                         `json:",omitempty,omitzero"`
+	IsFavourite         OptBool                         `json:",omitempty,omitzero"`
+	OrderBy             OptSearchOrderEnum              `json:",omitempty,omitzero"`
+	Parse               OptString                       `json:",omitempty,omitzero"`
+	PerPage             OptInt                          `json:",omitempty,omitzero"`
+	PerformerAnd        OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderAnd  OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderOnly OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenders    []string                        `json:",omitempty"`
+	PerformerID         OptInt                          `json:",omitempty,omitzero"`
+	Performers          OptSceneSearchRequestPerformers `json:",omitempty,omitzero"`
+	Q                   OptString                       `json:",omitempty,omitzero"`
+	Site                OptString                       `json:",omitempty,omitzero"`
+	SiteID              OptInt                          `json:",omitempty,omitzero"`
+	SiteOperation       OptSearchSiteOperationEnum      `json:",omitempty,omitzero"`
+	Sku                 OptString                       `json:",omitempty,omitzero"`
+	TagAnd              OptBool                         `json:",omitempty,omitzero"`
+	Tags                OptSceneSearchRequestTags       `json:",omitempty,omitzero"`
+	Title               OptString                       `json:",omitempty,omitzero"`
+	URL                 OptString                       `json:",omitempty,omitzero"`
+	Year                OptInt                          `json:",omitempty,omitzero"`
+	Page                OptInt                          `json:",omitempty,omitzero"`
 }
 
 func unpackSearchJavParams(packed middleware.Parameters) (params SearchJavParams) {
@@ -6978,7 +6978,7 @@ func unpackSearchJavParams(packed middleware.Parameters) (params SearchJavParams
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Performers = v.(*SceneSearchRequestPerformers)
+			params.Performers = v.(OptSceneSearchRequestPerformers)
 		}
 	}
 	{
@@ -7041,7 +7041,7 @@ func unpackSearchJavParams(packed middleware.Parameters) (params SearchJavParams
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Tags = v.(*SceneSearchRequestTags)
+			params.Tags = v.(OptSceneSearchRequestTags)
 		}
 	}
 	{
@@ -8022,7 +8022,7 @@ func decodeSearchJavParams(args [0]string, argsEscaped bool, r *http.Request) (p
 				}(); err != nil {
 					return err
 				}
-				params.Performers = &paramsDotPerformersVal
+				params.Performers.SetTo(paramsDotPerformersVal)
 				return nil
 			}); err != nil {
 				return err
@@ -8313,7 +8313,7 @@ func decodeSearchJavParams(args [0]string, argsEscaped bool, r *http.Request) (p
 				}(); err != nil {
 					return err
 				}
-				params.Tags = &paramsDotTagsVal
+				params.Tags.SetTo(paramsDotTagsVal)
 				return nil
 			}); err != nil {
 				return err
@@ -8526,38 +8526,38 @@ func decodeSearchJavParams(args [0]string, argsEscaped bool, r *http.Request) (p
 
 // SearchMoviesParams is parameters of searchMovies operation.
 type SearchMoviesParams struct {
-	CategoryID          OptInt                 `json:",omitempty,omitzero"`
-	Date                OptString              `json:",omitempty,omitzero"`
-	DateOperation       OptSearchOperationEnum `json:",omitempty,omitzero"`
-	DirectorAnd         OptBool                `json:",omitempty,omitzero"`
-	DirectorID          OptInt                 `json:",omitempty,omitzero"`
-	Directors           []string               `json:",omitempty"`
-	Duration            OptInt                 `json:",omitempty,omitzero"`
-	ExternalID          OptString              `json:",omitempty,omitzero"`
-	Hash                OptString              `json:",omitempty,omitzero"`
-	HashType            OptSceneHashEnum       `json:",omitempty,omitzero"`
-	IsCollected         OptBool                `json:",omitempty,omitzero"`
-	IsFavourite         OptBool                `json:",omitempty,omitzero"`
-	OrderBy             OptSearchOrderEnum     `json:",omitempty,omitzero"`
-	Parse               OptString              `json:",omitempty,omitzero"`
-	PerPage             OptInt                 `json:",omitempty,omitzero"`
-	PerformerAnd        OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderAnd  OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderOnly OptBool                `json:",omitempty,omitzero"`
-	PerformerGenders    []string               `json:",omitempty"`
-	PerformerID         OptInt                 `json:",omitempty,omitzero"`
-	Performers          *SceneSearchRequestPerformers
-	Q                   OptString                  `json:",omitempty,omitzero"`
-	Site                OptString                  `json:",omitempty,omitzero"`
-	SiteID              OptInt                     `json:",omitempty,omitzero"`
-	SiteOperation       OptSearchSiteOperationEnum `json:",omitempty,omitzero"`
-	Sku                 OptString                  `json:",omitempty,omitzero"`
-	TagAnd              OptBool                    `json:",omitempty,omitzero"`
-	Tags                *SceneSearchRequestTags
-	Title               OptString `json:",omitempty,omitzero"`
-	URL                 OptString `json:",omitempty,omitzero"`
-	Year                OptInt    `json:",omitempty,omitzero"`
-	Page                OptInt    `json:",omitempty,omitzero"`
+	CategoryID          OptInt                          `json:",omitempty,omitzero"`
+	Date                OptString                       `json:",omitempty,omitzero"`
+	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
+	DirectorAnd         OptBool                         `json:",omitempty,omitzero"`
+	DirectorID          OptInt                          `json:",omitempty,omitzero"`
+	Directors           []string                        `json:",omitempty"`
+	Duration            OptInt                          `json:",omitempty,omitzero"`
+	ExternalID          OptString                       `json:",omitempty,omitzero"`
+	Hash                OptString                       `json:",omitempty,omitzero"`
+	HashType            OptSceneHashEnum                `json:",omitempty,omitzero"`
+	IsCollected         OptBool                         `json:",omitempty,omitzero"`
+	IsFavourite         OptBool                         `json:",omitempty,omitzero"`
+	OrderBy             OptSearchOrderEnum              `json:",omitempty,omitzero"`
+	Parse               OptString                       `json:",omitempty,omitzero"`
+	PerPage             OptInt                          `json:",omitempty,omitzero"`
+	PerformerAnd        OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderAnd  OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderOnly OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenders    []string                        `json:",omitempty"`
+	PerformerID         OptInt                          `json:",omitempty,omitzero"`
+	Performers          OptSceneSearchRequestPerformers `json:",omitempty,omitzero"`
+	Q                   OptString                       `json:",omitempty,omitzero"`
+	Site                OptString                       `json:",omitempty,omitzero"`
+	SiteID              OptInt                          `json:",omitempty,omitzero"`
+	SiteOperation       OptSearchSiteOperationEnum      `json:",omitempty,omitzero"`
+	Sku                 OptString                       `json:",omitempty,omitzero"`
+	TagAnd              OptBool                         `json:",omitempty,omitzero"`
+	Tags                OptSceneSearchRequestTags       `json:",omitempty,omitzero"`
+	Title               OptString                       `json:",omitempty,omitzero"`
+	URL                 OptString                       `json:",omitempty,omitzero"`
+	Year                OptInt                          `json:",omitempty,omitzero"`
+	Page                OptInt                          `json:",omitempty,omitzero"`
 }
 
 func unpackSearchMoviesParams(packed middleware.Parameters) (params SearchMoviesParams) {
@@ -8747,7 +8747,7 @@ func unpackSearchMoviesParams(packed middleware.Parameters) (params SearchMovies
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Performers = v.(*SceneSearchRequestPerformers)
+			params.Performers = v.(OptSceneSearchRequestPerformers)
 		}
 	}
 	{
@@ -8810,7 +8810,7 @@ func unpackSearchMoviesParams(packed middleware.Parameters) (params SearchMovies
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Tags = v.(*SceneSearchRequestTags)
+			params.Tags = v.(OptSceneSearchRequestTags)
 		}
 	}
 	{
@@ -9791,7 +9791,7 @@ func decodeSearchMoviesParams(args [0]string, argsEscaped bool, r *http.Request)
 				}(); err != nil {
 					return err
 				}
-				params.Performers = &paramsDotPerformersVal
+				params.Performers.SetTo(paramsDotPerformersVal)
 				return nil
 			}); err != nil {
 				return err
@@ -10082,7 +10082,7 @@ func decodeSearchMoviesParams(args [0]string, argsEscaped bool, r *http.Request)
 				}(); err != nil {
 					return err
 				}
-				params.Tags = &paramsDotTagsVal
+				params.Tags.SetTo(paramsDotTagsVal)
 				return nil
 			}); err != nil {
 				return err
@@ -10295,38 +10295,38 @@ func decodeSearchMoviesParams(args [0]string, argsEscaped bool, r *http.Request)
 
 // SearchScenesParams is parameters of searchScenes operation.
 type SearchScenesParams struct {
-	CategoryID          OptInt                 `json:",omitempty,omitzero"`
-	Date                OptString              `json:",omitempty,omitzero"`
-	DateOperation       OptSearchOperationEnum `json:",omitempty,omitzero"`
-	DirectorAnd         OptBool                `json:",omitempty,omitzero"`
-	DirectorID          OptInt                 `json:",omitempty,omitzero"`
-	Directors           []string               `json:",omitempty"`
-	Duration            OptInt                 `json:",omitempty,omitzero"`
-	ExternalID          OptString              `json:",omitempty,omitzero"`
-	Hash                OptString              `json:",omitempty,omitzero"`
-	HashType            OptSceneHashEnum       `json:",omitempty,omitzero"`
-	IsCollected         OptBool                `json:",omitempty,omitzero"`
-	IsFavourite         OptBool                `json:",omitempty,omitzero"`
-	OrderBy             OptSearchOrderEnum     `json:",omitempty,omitzero"`
-	Parse               OptString              `json:",omitempty,omitzero"`
-	PerPage             OptInt                 `json:",omitempty,omitzero"`
-	PerformerAnd        OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderAnd  OptBool                `json:",omitempty,omitzero"`
-	PerformerGenderOnly OptBool                `json:",omitempty,omitzero"`
-	PerformerGenders    []string               `json:",omitempty"`
-	PerformerID         OptInt                 `json:",omitempty,omitzero"`
-	Performers          *SceneSearchRequestPerformers
-	Q                   OptString                  `json:",omitempty,omitzero"`
-	Site                OptString                  `json:",omitempty,omitzero"`
-	SiteID              OptInt                     `json:",omitempty,omitzero"`
-	SiteOperation       OptSearchSiteOperationEnum `json:",omitempty,omitzero"`
-	Sku                 OptString                  `json:",omitempty,omitzero"`
-	TagAnd              OptBool                    `json:",omitempty,omitzero"`
-	Tags                *SceneSearchRequestTags
-	Title               OptString `json:",omitempty,omitzero"`
-	URL                 OptString `json:",omitempty,omitzero"`
-	Year                OptInt    `json:",omitempty,omitzero"`
-	Page                OptInt    `json:",omitempty,omitzero"`
+	CategoryID          OptInt                          `json:",omitempty,omitzero"`
+	Date                OptString                       `json:",omitempty,omitzero"`
+	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
+	DirectorAnd         OptBool                         `json:",omitempty,omitzero"`
+	DirectorID          OptInt                          `json:",omitempty,omitzero"`
+	Directors           []string                        `json:",omitempty"`
+	Duration            OptInt                          `json:",omitempty,omitzero"`
+	ExternalID          OptString                       `json:",omitempty,omitzero"`
+	Hash                OptString                       `json:",omitempty,omitzero"`
+	HashType            OptSceneHashEnum                `json:",omitempty,omitzero"`
+	IsCollected         OptBool                         `json:",omitempty,omitzero"`
+	IsFavourite         OptBool                         `json:",omitempty,omitzero"`
+	OrderBy             OptSearchOrderEnum              `json:",omitempty,omitzero"`
+	Parse               OptString                       `json:",omitempty,omitzero"`
+	PerPage             OptInt                          `json:",omitempty,omitzero"`
+	PerformerAnd        OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderAnd  OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenderOnly OptBool                         `json:",omitempty,omitzero"`
+	PerformerGenders    []string                        `json:",omitempty"`
+	PerformerID         OptInt                          `json:",omitempty,omitzero"`
+	Performers          OptSceneSearchRequestPerformers `json:",omitempty,omitzero"`
+	Q                   OptString                       `json:",omitempty,omitzero"`
+	Site                OptString                       `json:",omitempty,omitzero"`
+	SiteID              OptInt                          `json:",omitempty,omitzero"`
+	SiteOperation       OptSearchSiteOperationEnum      `json:",omitempty,omitzero"`
+	Sku                 OptString                       `json:",omitempty,omitzero"`
+	TagAnd              OptBool                         `json:",omitempty,omitzero"`
+	Tags                OptSceneSearchRequestTags       `json:",omitempty,omitzero"`
+	Title               OptString                       `json:",omitempty,omitzero"`
+	URL                 OptString                       `json:",omitempty,omitzero"`
+	Year                OptInt                          `json:",omitempty,omitzero"`
+	Page                OptInt                          `json:",omitempty,omitzero"`
 }
 
 func unpackSearchScenesParams(packed middleware.Parameters) (params SearchScenesParams) {
@@ -10516,7 +10516,7 @@ func unpackSearchScenesParams(packed middleware.Parameters) (params SearchScenes
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Performers = v.(*SceneSearchRequestPerformers)
+			params.Performers = v.(OptSceneSearchRequestPerformers)
 		}
 	}
 	{
@@ -10579,7 +10579,7 @@ func unpackSearchScenesParams(packed middleware.Parameters) (params SearchScenes
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Tags = v.(*SceneSearchRequestTags)
+			params.Tags = v.(OptSceneSearchRequestTags)
 		}
 	}
 	{
@@ -11560,7 +11560,7 @@ func decodeSearchScenesParams(args [0]string, argsEscaped bool, r *http.Request)
 				}(); err != nil {
 					return err
 				}
-				params.Performers = &paramsDotPerformersVal
+				params.Performers.SetTo(paramsDotPerformersVal)
 				return nil
 			}); err != nil {
 				return err
@@ -11851,7 +11851,7 @@ func decodeSearchScenesParams(args [0]string, argsEscaped bool, r *http.Request)
 				}(); err != nil {
 					return err
 				}
-				params.Tags = &paramsDotTagsVal
+				params.Tags.SetTo(paramsDotTagsVal)
 				return nil
 			}); err != nil {
 				return err

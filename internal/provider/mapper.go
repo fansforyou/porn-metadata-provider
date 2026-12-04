@@ -18,7 +18,8 @@ const MetadataKeyPrefix = MetadataFeaturePath
 //
 // Plex ratingKeys may only contain ASCII letters, numbers, dashes and
 // underscores. The PornDB id (UUID) already satisfies this; anything else is
-// sanitized defensively. sc.GUID must be non-empty.
+// sanitized defensively. Callers must reject scenes whose id would change,
+// because the sanitized key would not resolve back to the source id.
 func SceneRatingKey(sc scene.Scene) string {
 	// sc.GUID is required to be non-empty; no API-specific slug fallback.
 	return sanitizeRatingKey(strings.TrimSpace(sc.GUID))

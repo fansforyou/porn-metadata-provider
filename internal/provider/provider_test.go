@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +91,7 @@ func (f *fakeSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene
 		return scene.SearchResult{}, false, f.err
 	}
 	if !f.found {
-		return scene.SearchResult{}, false, nil
+		return scene.SearchResult{Total: f.total}, false, nil
 	}
 
 	total := len(f.scenes)
@@ -109,6 +112,46 @@ func (f *fakeSource) GetSceneByID(_ context.Context, id string) (scene.Scene, bo
 	}
 
 	return *f.byID, true, nil
+}
+
+// pagedSource serves scenes from a fixed list using SearchQuery.Page and
+// SearchQuery.Limit, so tests can verify the exact window returned to Plex.
+type pagedSource struct {
+	scenes  []scene.Scene
+	queries []scene.SearchQuery
+}
+
+func (p *pagedSource) Name() string       { return "paged" }
+func (p *pagedSource) Identifier() string { return testIdentifier }
+func (p *pagedSource) Title() string      { return testTitle }
+
+func (p *pagedSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+	p.queries = append(p.queries, q)
+
+	page := q.Page
+	if page <= 0 {
+		page = 1
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = len(p.scenes)
+	}
+
+	start := (page - 1) * limit
+	if start >= len(p.scenes) {
+		// Past the end: report the known total with an empty page.
+		return scene.SearchResult{Total: len(p.scenes)}, false, nil
+	}
+	end := min(start+limit, len(p.scenes))
+
+	return scene.SearchResult{
+		Scenes: append([]scene.Scene(nil), p.scenes[start:end]...),
+		Total:  len(p.scenes),
+	}, true, nil
+}
+
+func (p *pagedSource) GetSceneByID(_ context.Context, _ string) (scene.Scene, bool, error) {
+	return scene.Scene{}, false, nil
 }
 
 // --- scene mapping ---------------------------------------------------------
@@ -364,6 +407,21 @@ var _ = Describe("Match", func() {
 		})
 	})
 
+	Context("when a scene id would be rewritten by sanitization", func() {
+		BeforeEach(func() {
+			// The sanitized key would not round-trip to the source id, so the
+			// scene is unaddressable and must be dropped.
+			source = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "abc def", Title: "x"}}}
+		})
+
+		It("drops the scene instead of emitting an unaddressable key", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+			Expect(mc.Metadata).To(BeEmpty())
+		})
+	})
+
 	Context("with a title search", func() {
 		BeforeEach(func() {
 			source = &fakeSource{
@@ -430,6 +488,37 @@ var _ = Describe("Match", func() {
 			Expect(src.queries).To(HaveLen(2))
 			Expect(src.queries[0].Year).To(Equal(2021))
 			Expect(src.queries[1].Year).To(BeZero())
+		})
+
+		It("does not retry without the year on a deep page", func() {
+			_, _ = svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Title: "x", Year: 2021, Manual: 1},
+				plex.Paging{Start: 40, Size: 20},
+			)
+
+			Expect(src.queries).To(HaveLen(1))
+			Expect(src.queries[0].Year).To(Equal(2021))
+			Expect(src.queries[0].Page).To(Equal(3))
+		})
+	})
+
+	Context("when an empty page has a known total", func() {
+		BeforeEach(func() {
+			// found=false with a non-zero total must not look like "no match".
+			source = &fakeSource{found: false, total: 5}
+		})
+
+		It("preserves the total and clamps the offset", func() {
+			mc, err := svc.Match(
+				context.Background(),
+				plex.MatchRequest{Type: 1, Title: "x", Manual: 1},
+				plex.Paging{Start: 40, Size: 20},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+			Expect(mc.TotalSize).To(Equal(5))
+			Expect(mc.Offset).To(Equal(5))
 		})
 	})
 
@@ -576,6 +665,54 @@ var _ = Describe("Match", func() {
 				Expect(mc.TotalSize).To(Equal(100))
 			})
 		})
+
+		Context("over a paged source", func() {
+			var src *pagedSource
+
+			BeforeEach(func() {
+				scenes := make([]scene.Scene, 45)
+				for i := range scenes {
+					scenes[i] = scene.Scene{GUID: fmt.Sprintf("s%02d", i)}
+				}
+				src = &pagedSource{scenes: scenes}
+				source = src
+			})
+
+			It("stitches two upstream pages for a misaligned start", func() {
+				mc, err := svc.Match(
+					context.Background(),
+					plex.MatchRequest{Type: 1, Title: "x", Manual: 1},
+					plex.Paging{Start: 5, Size: 10},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(src.queries).To(HaveLen(2))
+				Expect(src.queries[0].Page).To(Equal(1))
+				Expect(src.queries[1].Page).To(Equal(2))
+				Expect(mc.Offset).To(Equal(5))
+				Expect(mc.TotalSize).To(Equal(45))
+				Expect(mc.Size).To(Equal(10))
+
+				want := []string{"s05", "s06", "s07", "s08", "s09", "s10", "s11", "s12", "s13", "s14"}
+				got := make([]string, 0, len(mc.Metadata))
+				for _, md := range mc.Metadata {
+					got = append(got, md.RatingKey)
+				}
+				Expect(got).To(Equal(want))
+			})
+
+			It("preserves the total for a past-the-end page", func() {
+				mc, err := svc.Match(
+					context.Background(),
+					plex.MatchRequest{Type: 1, Title: "x", Year: 2021, Manual: 1},
+					plex.Paging{Start: 60, Size: 10},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(src.queries).To(HaveLen(1))
+				Expect(mc.Size).To(BeZero())
+				Expect(mc.TotalSize).To(Equal(45))
+				Expect(mc.Offset).To(Equal(45))
+			})
+		})
 	})
 
 	Context("when the source errors", func() {
@@ -617,6 +754,7 @@ var _ = Describe("ParsePaging", func() {
 		},
 		Entry(`treats start "1" as offset 0`, "1", "", 20, 0, 20),
 		Entry(`honors size "5"`, "0", "5", 20, 0, 5),
+		Entry(`treats start "20" as offset 19`, "20", "", 20, 19, 20),
 		Entry(`normalizes start "11" and keeps size "10"`, "11", "10", 20, 10, 10),
 		Entry("uses the defaults when empty", "", "", 20, 0, 20),
 		Entry("caps an oversized page size", "1", "100000", 20, 0, MaxPageSize),
@@ -778,6 +916,71 @@ var _ = Describe("redactedRequestURI", func() {
 	It("leaves an unremarkable URI unchanged", func() {
 		req := httptest.NewRequest(http.MethodGet, "/test/library/metadata/1", nil)
 		Expect(redactedRequestURI(req)).To(Equal("/test/library/metadata/1"))
+	})
+
+	It("matches sensitive parameter names case-insensitively", func() {
+		req := httptest.NewRequest(http.MethodGet, "/test?Token=secret&API_KEY=also-secret&size=5", nil)
+		got := redactedRequestURI(req)
+		Expect(got).NotTo(ContainSubstring("secret"))
+		Expect(got).NotTo(ContainSubstring("also-secret"))
+		Expect(strings.Count(got, "REDACTED")).To(Equal(2))
+		Expect(got).To(ContainSubstring("size=5"))
+	})
+})
+
+// trackingBody records Close and serves reads from an underlying reader.
+type trackingBody struct {
+	reader io.Reader
+	closed bool
+}
+
+func (b *trackingBody) Read(p []byte) (int, error) { return b.reader.Read(p) }
+
+func (b *trackingBody) Close() error {
+	b.closed = true
+
+	return nil
+}
+
+// errorReader always fails, simulating a body read error.
+type errorReader struct{ err error }
+
+func (r errorReader) Read([]byte) (int, error) { return 0, r.err }
+
+var _ = Describe("logRequestBody", func() {
+	var logger *slog.Logger
+
+	BeforeEach(func() {
+		logger = slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
+
+	It("replays the body for the handler and closes the original", func() {
+		body := &trackingBody{reader: strings.NewReader(`{"title":"x"}`)}
+		req := httptest.NewRequest(http.MethodPost, "/test", nil)
+		req.Body = body
+
+		logRequestBody(logger, req)
+
+		got, err := io.ReadAll(req.Body)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(got)).To(Equal(`{"title":"x"}`))
+		Expect(req.Body.Close()).To(Succeed())
+		Expect(body.closed).To(BeTrue())
+	})
+
+	It("restores the body even when reading fails", func() {
+		readErr := errors.New("read failed")
+		body := &trackingBody{reader: errorReader{err: readErr}}
+		req := httptest.NewRequest(http.MethodPost, "/test", nil)
+		req.Body = body
+
+		logRequestBody(logger, req)
+
+		Expect(req.Body).NotTo(BeNil())
+		_, err := io.ReadAll(req.Body)
+		Expect(err).To(MatchError(readErr))
+		Expect(req.Body.Close()).To(Succeed())
+		Expect(body.closed).To(BeTrue())
 	})
 })
 

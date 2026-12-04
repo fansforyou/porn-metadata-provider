@@ -3819,6 +3819,98 @@ func (o OptSceneResourcePosters) Or(d SceneResourcePosters) SceneResourcePosters
 	return d
 }
 
+// NewOptSceneSearchRequestPerformers returns new OptSceneSearchRequestPerformers with value set to v.
+func NewOptSceneSearchRequestPerformers(v SceneSearchRequestPerformers) OptSceneSearchRequestPerformers {
+	return OptSceneSearchRequestPerformers{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSceneSearchRequestPerformers is optional SceneSearchRequestPerformers.
+type OptSceneSearchRequestPerformers struct {
+	Value SceneSearchRequestPerformers
+	Set   bool
+}
+
+// IsSet returns true if OptSceneSearchRequestPerformers was set.
+func (o OptSceneSearchRequestPerformers) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSceneSearchRequestPerformers) Reset() {
+	var v SceneSearchRequestPerformers
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSceneSearchRequestPerformers) SetTo(v SceneSearchRequestPerformers) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSceneSearchRequestPerformers) Get() (v SceneSearchRequestPerformers, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSceneSearchRequestPerformers) Or(d SceneSearchRequestPerformers) SceneSearchRequestPerformers {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSceneSearchRequestTags returns new OptSceneSearchRequestTags with value set to v.
+func NewOptSceneSearchRequestTags(v SceneSearchRequestTags) OptSceneSearchRequestTags {
+	return OptSceneSearchRequestTags{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSceneSearchRequestTags is optional SceneSearchRequestTags.
+type OptSceneSearchRequestTags struct {
+	Value SceneSearchRequestTags
+	Set   bool
+}
+
+// IsSet returns true if OptSceneSearchRequestTags was set.
+func (o OptSceneSearchRequestTags) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSceneSearchRequestTags) Reset() {
+	var v SceneSearchRequestTags
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSceneSearchRequestTags) SetTo(v SceneSearchRequestTags) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSceneSearchRequestTags) Get() (v SceneSearchRequestTags, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSceneSearchRequestTags) Or(d SceneSearchRequestTags) SceneSearchRequestTags {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSceneTypeEnum returns new OptSceneTypeEnum with value set to v.
 func NewOptSceneTypeEnum(v SceneTypeEnum) OptSceneTypeEnum {
 	return OptSceneTypeEnum{
@@ -8700,10 +8792,28 @@ func (s *SceneResourcePosters) SetSmall(val OptNilString) {
 }
 
 // The performer names to filter by.
-type SceneSearchRequestPerformers struct{}
+type SceneSearchRequestPerformers map[string]string
+
+func (s *SceneSearchRequestPerformers) init() SceneSearchRequestPerformers {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
 
 // The tags to filter by.
-type SceneSearchRequestTags struct{}
+type SceneSearchRequestTags map[string]string
+
+func (s *SceneSearchRequestTags) init() SceneSearchRequestTags {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
 
 // Ref: #/components/schemas/SceneTypeEnum
 type SceneTypeEnum string

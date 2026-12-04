@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,8 +20,6 @@ const (
 	sourceName  = "porndb"
 	sourceTitle = "The FansForYou PornDB Provider"
 	httpTimeout = 30 * time.Second
-	// maxSceneSearchPerPage is the upstream /scenes per_page maximum.
-	maxSceneSearchPerPage = 25
 )
 
 // PornDBSource is a SceneSource backed by The PornDB API (api.theporndb.net).
@@ -58,7 +57,13 @@ func NewPornDBSource(baseURL, token string, logger *slog.Logger, opts ...ClientO
 // silently drop them.
 func withClientGuard(timeout time.Duration) ClientOption {
 	return optionFunc[clientConfig](func(cfg *clientConfig) {
+		if cfg.Client == nil {
+			cfg.Client = http.DefaultClient
+		}
 		if hc, ok := cfg.Client.(*http.Client); ok {
+			if hc == nil {
+				hc = http.DefaultClient
+			}
 			clone := *hc
 			clone.Timeout = timeout
 			base := clone.Transport
@@ -150,19 +155,34 @@ func normalizeNotFound(resp *http.Response) {
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
+	resp.TransferEncoding = nil
+	resp.Uncompressed = false
 	if resp.Header != nil {
+		resp.Header.Del("Content-Encoding")
+		resp.Header.Del("Transfer-Encoding")
 		resp.Header.Set("Content-Type", "application/json")
+		resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
 	}
 }
 
 // NewPornDBSourceWithClient constructs a PornDBSource from an existing client
-// (useful for tests pointing at a mock server). logger must be non-nil.
+// (useful for tests pointing at a mock server). The source's HTTP timeout and
+// 404 normalization are applied to a copy of the client. logger must be
+// non-nil.
 func NewPornDBSourceWithClient(c *Client, logger *slog.Logger) (*PornDBSource, error) {
 	if logger == nil {
 		return nil, errors.New("porndb: logger is required")
 	}
+	if c == nil {
+		return nil, errors.New("porndb: client is required")
+	}
 
-	return &PornDBSource{client: c, name: sourceName, logger: logger}, nil
+	clone := *c
+	cfg := clone.cfg
+	withClientGuard(httpTimeout).applyClient(&cfg)
+	clone.cfg = cfg
+
+	return &PornDBSource{client: &clone, name: sourceName, logger: logger}, nil
 }
 
 // bearerSource supplies the "sanctum" security scheme.
@@ -219,15 +239,18 @@ func (s *PornDBSource) SearchScenes(ctx context.Context, q scene.SearchQuery) (s
 	}
 
 	out := buildSearchResult(ok, s.logger)
-	s.logger.Debug("porndb: search results",
-		"q", q.Title,
-		"year", q.Year,
-		"scenes", len(out.Scenes),
-		"titles", searchResultTitles(out),
-		"total", out.Total,
-	)
+	if s.logger.Enabled(ctx, slog.LevelDebug) {
+		s.logger.Debug("porndb: search results",
+			"q", q.Title,
+			"year", q.Year,
+			"scenes", len(out.Scenes),
+			"titles", searchResultTitles(out),
+			"total", out.Total,
+		)
+	}
 	if len(out.Scenes) == 0 {
-		return scene.SearchResult{}, false, nil
+		// Keep the known total: an empty page is not the same as no match.
+		return out, false, nil
 	}
 
 	return out, true, nil
@@ -252,7 +275,7 @@ func searchScenesParams(q scene.SearchQuery) SearchScenesParams {
 		params.Year = NewOptInt(q.Year)
 	}
 	if q.Limit > 0 {
-		params.PerPage = NewOptInt(min(q.Limit, maxSceneSearchPerPage))
+		params.PerPage = NewOptInt(min(q.Limit, provider.MaxPageSize))
 	}
 	if q.Page > 0 {
 		params.Page = NewOptInt(q.Page)

@@ -7777,8 +7777,8 @@ func (c *Client) sendSearchJav(ctx context.Context, params SearchJavParams) (res
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Performers; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Performers.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {
@@ -7896,8 +7896,8 @@ func (c *Client) sendSearchJav(ctx context.Context, params SearchJavParams) (res
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Tags; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Tags.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {
@@ -8456,8 +8456,8 @@ func (c *Client) sendSearchMovies(ctx context.Context, params SearchMoviesParams
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Performers; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Performers.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {
@@ -8575,8 +8575,8 @@ func (c *Client) sendSearchMovies(ctx context.Context, params SearchMoviesParams
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Tags; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Tags.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {
@@ -9135,8 +9135,8 @@ func (c *Client) sendSearchScenes(ctx context.Context, params SearchScenesParams
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Performers; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Performers.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {
@@ -9254,8 +9254,8 @@ func (c *Client) sendSearchScenes(ctx context.Context, params SearchScenesParams
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if v := params.Tags; v != nil {
-				return (*v).EncodeURI(e)
+			if val, ok := params.Tags.Get(); ok {
+				return val.EncodeURI(e)
 			}
 			return nil
 		}); err != nil {

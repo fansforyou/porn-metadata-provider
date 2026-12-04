@@ -195,8 +195,8 @@ type MatchRequest struct {
 
 // Paging holds X-Plex-Container-* parameters.
 type Paging struct {
-	// Start is 0-based internally; Plex sends a 1-based start which is
-	// normalized by the caller.
+	// Start is 0-based internally; Plex media providers send a 1-based start
+	// which is normalized by the caller.
 	Start int
 	Size  int
 }

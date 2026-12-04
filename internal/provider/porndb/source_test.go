@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -159,6 +161,19 @@ var _ = Describe("PornDBSource", func() {
 			Expect(found).To(BeFalse())
 		})
 
+		It("preserves the known total for an empty page", func() {
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data": [], "meta": {"total": 123}}`))
+			})
+
+			res, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "deep", Page: 9})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeFalse())
+			Expect(res.Scenes).To(BeEmpty())
+			Expect(res.Total).To(Equal(123))
+		})
+
 		It("drops scenes without an id and logs at info level", func() {
 			var buf bytes.Buffer
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -228,6 +243,24 @@ var _ = Describe("PornDBSource", func() {
 			Expect(found).To(BeFalse())
 		})
 
+		It("applies 404 normalization to a supplied client", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/plain")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte("not found"))
+			}))
+			DeferCleanup(srv.Close)
+
+			c, err := NewClient(srv.URL, bearerSource{token: "tok"})
+			Expect(err).NotTo(HaveOccurred())
+			src, err := NewPornDBSourceWithClient(c, testLogger())
+			Expect(err).NotTo(HaveOccurred())
+
+			_, found, err := src.GetSceneByID(context.Background(), "nope")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeFalse())
+		})
+
 		It("reports not-found and logs when the scene has no id", func() {
 			var buf bytes.Buffer
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -268,6 +301,50 @@ var _ = Describe("PornDBSource", func() {
 
 			_, err = NewPornDBSourceWithClient(c, nil)
 			Expect(err).To(HaveOccurred())
+		})
+
+		It("requires a client for NewPornDBSourceWithClient", func() {
+			_, err := NewPornDBSourceWithClient(nil, testLogger())
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
+	Describe("normalizeNotFound", func() {
+		It("rewrites the body and clears stale encoding headers", func() {
+			resp := &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header: http.Header{
+					"Content-Encoding": []string{"gzip"},
+					"Content-Length":   []string{"999"},
+					"Content-Type":     []string{"text/plain"},
+				},
+				Body: io.NopCloser(strings.NewReader("not found")),
+			}
+
+			normalizeNotFound(resp)
+
+			body, err := io.ReadAll(resp.Body)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(body)).To(Equal(`{"message":"not found"}`))
+			Expect(resp.Header.Get("Content-Encoding")).To(BeEmpty())
+			Expect(resp.Header.Get("Content-Type")).To(Equal("application/json"))
+			Expect(resp.Header.Get("Content-Length")).To(Equal(strconv.Itoa(len(body))))
+			Expect(resp.ContentLength).To(Equal(int64(len(body))))
+		})
+
+		It("leaves non-404 responses untouched", func() {
+			resp := &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/plain"}},
+				Body:       io.NopCloser(strings.NewReader("ok")),
+			}
+
+			normalizeNotFound(resp)
+
+			body, err := io.ReadAll(resp.Body)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(body)).To(Equal("ok"))
+			Expect(resp.Header.Get("Content-Type")).To(Equal("text/plain"))
 		})
 	})
 
