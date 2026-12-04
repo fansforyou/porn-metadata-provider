@@ -1,18 +1,11 @@
 package porndb
 
 import (
-	"bytes"
 	"context"
-	"errors"
-	"io"
 	"log/slog"
-	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
-
-	ht "github.com/ogen-go/ogen/http"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
@@ -22,7 +15,6 @@ import (
 const (
 	sourceName  = "porndb"
 	sourceTitle = "The FansForYou PornDB Provider"
-	httpTimeout = 30 * time.Second
 )
 
 // Source is a SceneSource backed by The PornDB API (api.theporndb.net).
@@ -32,202 +24,13 @@ type Source struct {
 	logger *slog.Logger
 }
 
-// ClientOption configures the source's underlying generated API client.
-type ClientOption func(*clientOptions)
-
-type clientOptions struct {
-	httpClient ht.Client
-	ogen       []openapi.ClientOption
-}
-
-// WithHTTPClient sets the HTTP client used for API requests. The source still
-// applies its own timeout and 404 normalization on top, so a supplied client
-// cannot silently drop them.
-func WithHTTPClient(client ht.Client) ClientOption {
-	return func(cfg *clientOptions) {
-		if client != nil {
-			cfg.httpClient = client
-		}
-	}
-}
-
-// WithClientOptions forwards options to the generated ogen client.
-func WithClientOptions(opts ...openapi.ClientOption) ClientOption {
-	return func(cfg *clientOptions) {
-		cfg.ogen = append(cfg.ogen, opts...)
-	}
-}
-
 // NewSource constructs a Source using the default HTTP client.
 //
 // baseURL is the API root (e.g. https://api.theporndb.net); token is a
 // The PornDB API token sent as "Authorization: Bearer <token>"; logger
 // receives info-level diagnostics and must be non-nil.
-func NewSource(baseURL, token string, logger *slog.Logger, opts ...ClientOption) (*Source, error) {
-	return newSource(baseURL, token, http.DefaultClient, logger, opts...)
-}
-
-// NewSourceWithHTTPClient constructs a Source using the supplied HTTP client.
-// The source applies its own timeout and 404 normalization to it. logger must
-// be non-nil.
-func NewSourceWithHTTPClient(
-	baseURL, token string,
-	client ht.Client,
-	logger *slog.Logger,
-	opts ...ClientOption,
-) (*Source, error) {
-	if client == nil {
-		return nil, errors.New("porndb: client is required")
-	}
-
-	return newSource(baseURL, token, client, logger, opts...)
-}
-
-func newSource(baseURL, token string, client ht.Client, logger *slog.Logger, opts ...ClientOption) (*Source, error) {
-	if logger == nil {
-		return nil, errors.New("porndb: logger is required")
-	}
-
-	cfg := clientOptions{httpClient: client}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-	if cfg.httpClient == nil {
-		cfg.httpClient = http.DefaultClient
-	}
-
-	ogenOpts := make([]openapi.ClientOption, 0, len(cfg.ogen)+1)
-	ogenOpts = append(ogenOpts, cfg.ogen...)
-	ogenOpts = append(ogenOpts, openapi.WithClient(guardedHTTPClient(cfg.httpClient, httpTimeout)))
-
-	c, err := openapi.NewClient(baseURL, bearerSource{token: token}, ogenOpts...)
-	if err != nil {
-		return nil, err
-	}
-
-	return &Source{client: c, name: sourceName, logger: logger}, nil
-}
-
-// guardedHTTPClient applies the source's timeout and 404 normalization to
-// client. An *http.Client is cloned so the caller's value is not mutated.
-func guardedHTTPClient(client ht.Client, timeout time.Duration) ht.Client {
-	if hc, ok := client.(*http.Client); ok {
-		if hc == nil {
-			hc = http.DefaultClient
-		}
-		clone := *hc
-		clone.Timeout = timeout
-		base := clone.Transport
-		if base == nil {
-			base = http.DefaultTransport
-		}
-		clone.Transport = notFoundTransport{base: base}
-
-		return &clone
-	}
-
-	return guardedClient{base: client, timeout: timeout}
-}
-
-// guardedClient adds a timeout and 404 normalization to an http client that is
-// not an *http.Client.
-type guardedClient struct {
-	base    requestDoer
-	timeout time.Duration
-}
-
-// requestDoer is the subset of ogen's HTTP client used here.
-type requestDoer interface {
-	Do(*http.Request) (*http.Response, error)
-}
-
-func (c guardedClient) Do(req *http.Request) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(req.Context(), c.timeout)
-	resp, err := c.base.Do(req.WithContext(ctx))
-	if err != nil {
-		cancel()
-
-		return nil, err
-	}
-	normalizeNotFound(resp)
-	if resp.Body == nil {
-		cancel()
-
-		return resp, nil
-	}
-	resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
-
-	return resp, nil
-}
-
-// cancelOnClose releases the request timeout once the response body is closed.
-type cancelOnClose struct {
-	io.ReadCloser
-	cancel context.CancelFunc
-}
-
-func (c *cancelOnClose) Close() error {
-	err := c.ReadCloser.Close()
-	c.cancel()
-
-	return err
-}
-
-// notFoundTransport rewrites HTTP 404 responses to a JSON body that the
-// generated client can decode into a not-found result.
-type notFoundTransport struct{ base http.RoundTripper }
-
-func (t notFoundTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	base := t.base
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	resp, err := base.RoundTrip(req)
-	if err != nil {
-		return resp, err
-	}
-	normalizeNotFound(resp)
-
-	return resp, nil
-}
-
-// normalizeNotFound makes a 404 body decodable regardless of the upstream
-// content type.
-func normalizeNotFound(resp *http.Response) {
-	if resp == nil || resp.StatusCode != http.StatusNotFound {
-		return
-	}
-	body := []byte(`{"message":"not found"}`)
-	if resp.Body != nil {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-	}
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-	resp.ContentLength = int64(len(body))
-	resp.TransferEncoding = nil
-	resp.Uncompressed = false
-	if resp.Header != nil {
-		resp.Header.Del("Content-Encoding")
-		resp.Header.Del("Transfer-Encoding")
-		resp.Header.Set("Content-Type", "application/json")
-		resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
-	}
-}
-
-// bearerSource supplies the "sanctum" security scheme.
-type bearerSource struct {
-	token string
-}
-
-// Sanctum implements SecuritySource.
-func (b bearerSource) Sanctum(_ context.Context, _ openapi.OperationName) (openapi.Sanctum, error) {
-	token := strings.TrimSpace(b.token)
-	auth := token
-	if token != "" && !strings.HasPrefix(strings.ToLower(token), "bearer ") {
-		auth = "Bearer " + token
-	}
-
-	return openapi.Sanctum{APIKey: auth}, nil
+func NewSource(logger *slog.Logger, client *openapi.Client) *Source {
+	return &Source{client: client, name: sourceName, logger: logger}
 }
 
 // Name implements SceneSource.

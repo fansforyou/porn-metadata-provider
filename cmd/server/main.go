@@ -18,6 +18,8 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 )
 
+const httpTimeout = 30 * time.Second
+
 func main() {
 	level := new(slog.LevelVar)
 	level.Set(slog.LevelInfo)
@@ -44,20 +46,15 @@ func main() {
 		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
 	}
 
-	source, err := porndb.NewSource(baseURL, token, logger)
+	oapiClient, err := porndb.BuildOAPIClient(http.DefaultClient, httpTimeout, baseURL, token)
 	if err != nil {
-		logger.Error("failed to construct PornDB client", "err", err)
+		logger.Error("failed to construct PornDB OpenAPI client", "err", err)
 		os.Exit(1)
 	}
 
-	// Declare the providers to serve. Each source supplies its own Plex
-	// identifier and title, and is mounted at /<source name>; add more sources
-	// here to expose more providers on the same listener.
-	sources := []provider.SceneSource{source}
-	services := make([]*provider.Service, 0, len(sources))
-	for _, src := range sources {
-		services = append(services, provider.NewService(src, provider.WithLogger(logger)))
-	}
+	services := providerServices(logger,
+		porndb.NewSource(logger, oapiClient),
+	)
 
 	handler := provider.NewHTTPHandler(services, logger)
 
@@ -143,4 +140,14 @@ func envBool(key string) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
 
 	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+// providerServices creates an array of services for the given sources.
+func providerServices(logger *slog.Logger, sources ...provider.SceneSource) []*provider.Service {
+	services := make([]*provider.Service, 0, len(sources))
+	for _, src := range sources {
+		services = append(services, provider.NewService(src, provider.WithLogger(logger)))
+	}
+
+	return services
 }
