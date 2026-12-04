@@ -21,9 +21,6 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
 
-// ptr returns a pointer to v, for optional scene fields.
-func ptr[T any](v T) *T { return &v }
-
 // mustURL parses raw as an absolute URL, failing the current spec if invalid.
 func mustURL(raw string) *url.URL {
 	u, err := url.Parse(raw)
@@ -151,9 +148,9 @@ var _ = Describe("SceneToPlexMetadata", func() {
 			sc = scene.Scene{
 				GUID:          "d284e2a0-789d-4e6c-beb9-6e61c24e8b84",
 				Title:         "Smokin Hot Brunette",
-				Description:   ptr("a scene"),
-				Date:          ptr(time.Date(2021, 11, 15, 0, 0, 0, 0, time.UTC)),
-				Duration:      ptr(1000 * time.Second),
+				Description:   new("a scene"),
+				Date:          new(time.Date(2021, 11, 15, 0, 0, 0, 0, time.UTC)),
+				Duration:      new(1000 * time.Second),
 				PosterURL:     mustURL("https://example/poster.jpg"),
 				BackgroundURL: mustURL("https://example/bg.jpg"),
 				Site:          &scene.Site{Name: "Naughty Office"},
@@ -161,7 +158,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 				Performers:    []scene.Performer{{Name: "Silvia Saige", FaceURL: mustURL("https://example/face.jpg")}},
 				Directors:     []scene.Person{{Name: "Some Director"}},
 			}
-			md = SceneToPlexMetadata(sc, testIdentifier)
+			md = SceneToPlexMetadata(sc, testIdentifier, slog.Default())
 		})
 
 		It("maps identity and routing fields", func() {
@@ -215,7 +212,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 		var md plex.Metadata
 
 		BeforeEach(func() {
-			md = SceneToPlexMetadata(scene.Scene{GUID: "abc", Title: "Only Title"}, testIdentifier)
+			md = SceneToPlexMetadata(scene.Scene{GUID: "abc", Title: "Only Title"}, testIdentifier, slog.Default())
 		})
 
 		It("leaves optional metadata empty", func() {
@@ -960,7 +957,7 @@ var _ = Describe("HTTP handler", func() {
 			sc = scene.Scene{
 				GUID:          "1",
 				Title:         "Scene One",
-				Date:          ptr(time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)),
+				Date:          new(time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)),
 				PosterURL:     mustURL("https://example/poster.jpg"),
 				BackgroundURL: mustURL("https://example/bg.jpg"),
 			}

@@ -556,7 +556,7 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging) plex
 		if !hasUsableGUID(sc) {
 			continue
 		}
-		md = append(md, SceneToPlexMetadata(sc, s.identifier))
+		md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
 	}
 
 	return plex.MediaContainer{
@@ -595,7 +595,7 @@ func (s *Service) Metadata(ctx context.Context, ratingKey string) (plex.MediaCon
 	if !found || !hasUsableGUID(sc) {
 		return plex.MediaContainer{}, false, nil
 	}
-	md := SceneToPlexMetadata(sc, s.identifier)
+	md := SceneToPlexMetadata(sc, s.identifier, s.logger)
 
 	return plex.MediaContainer{
 		Offset:     0,

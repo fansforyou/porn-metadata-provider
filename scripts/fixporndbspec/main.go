@@ -28,6 +28,11 @@
 //     empty objects. ogen generates decoding code that `go vet` reports as
 //     unreachable; declaring them as string-valued maps matches the examples
 //     and produces ordinary map code.
+//  8. Several non-required performer properties are declared non-nullable but
+//     the API returns `null` for them. Notably `PerformerResource.disambiguation`
+//     (which breaks decoding `GET /performers/{identifier}`),
+//     `PerformerSiteResource.bio`, and the `PerformerExtraDataObject`
+//     properties. They are marked `nullable`.
 //
 // The fixer fails if it detects one of these defects but cannot repair it,
 // rather than silently leaving a broken spec behind.
@@ -62,6 +67,7 @@ var fixers = []fixer{
 	{name: "SceneResource.links", apply: fixSceneResourceLinks},
 	{name: "SiteResource self-references", apply: fixSiteResourceSelfReferences},
 	{name: "deepObject parameter maps", apply: fixDeepObjectParameters},
+	{name: "performer nullable properties", apply: fixPerformerNullables},
 }
 
 func main() {
@@ -399,6 +405,52 @@ func makeFreeForm(doc map[string]any, schemaName string, properties ...string) (
 		}
 		props[name] = map[string]any{"nullable": true}
 		applied = true
+	}
+
+	return applied, nil
+}
+
+// performerNullableProps lists properties in performer schemas that are not
+// marked nullable in the spec but for which the PornDB API returns `null`.
+var performerNullableProps = map[string][]string{
+	"PerformerResource":        {"disambiguation"},
+	"PerformerSiteResource":    {"bio"},
+	"PerformerExtraDataObject": perfExtraNullableProps,
+}
+
+// perfExtraNullableProps are `PerformerExtraDataObject` properties that the API
+// can return as `null`.
+var perfExtraNullableProps = []string{
+	"astrology", "birthday", "birthplace", "birthplace_code", "cupsize",
+	"ethnicity", "eye_colour", "fakeboobs", "gender", "haircolor", "height",
+	"measurements", "nationality", "piercings", "tattoos", "weight",
+}
+
+// fixPerformerNullables marks performer properties that the API can return as
+// `null` as nullable, so generated decoders accept them.
+func fixPerformerNullables(doc map[string]any) (bool, error) {
+	schemas := componentSchemas(doc)
+	applied := false
+	for schemaName, propNames := range performerNullableProps {
+		rawSchema, ok := schemas[schemaName].(map[string]any)
+		if !ok {
+			continue
+		}
+		props, ok := rawSchema["properties"].(map[string]any)
+		if !ok {
+			return applied, fmt.Errorf("%s.properties is %T, want object", schemaName, rawSchema["properties"])
+		}
+		for _, propName := range propNames {
+			rawProp, ok := props[propName].(map[string]any)
+			if !ok {
+				continue
+			}
+			if rawProp["nullable"] == true {
+				continue
+			}
+			rawProp["nullable"] = true
+			applied = true
+		}
 	}
 
 	return applied, nil

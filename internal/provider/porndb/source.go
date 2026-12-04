@@ -4,7 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
@@ -14,14 +16,15 @@ import (
 
 // Source is a SceneSource backed by The PornDB API (api.theporndb.net).
 type Source struct {
-	client *openapi.Client
-	logger *slog.Logger
+	client            *openapi.Client
+	logger            *slog.Logger
+	performerResolver PerformerResolver
 }
 
 // NewSource constructs a Source backed by a PornDB OpenAPI client. logger
 // receives diagnostics and must be non-nil.
-func NewSource(logger *slog.Logger, client *openapi.Client) *Source {
-	return &Source{client: client, logger: logger}
+func NewSource(logger *slog.Logger, client *openapi.Client, performerResolver PerformerResolver) *Source {
+	return &Source{client: client, logger: logger, performerResolver: performerResolver}
 }
 
 // SearchScenes implements SceneSource.
@@ -52,7 +55,7 @@ func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.S
 		return scene.SearchResult{}, false, nil
 	}
 
-	out := buildSearchResult(ok, s.logger)
+	out := s.buildSearchResult(ctx, ok)
 	if s.logger.Enabled(ctx, slog.LevelDebug) {
 		s.logger.Debug("porndb: search results",
 			"q", q.Title,
@@ -98,13 +101,13 @@ func searchScenesParams(q scene.SearchQuery) openapi.SearchScenesParams {
 	return params
 }
 
-func buildSearchResult(ok *openapi.SearchScenesOK, logger *slog.Logger) scene.SearchResult {
+func (s *Source) buildSearchResult(ctx context.Context, ok *openapi.SearchScenesOK) scene.SearchResult {
 	out := scene.SearchResult{Scenes: make([]scene.Scene, 0, len(ok.Data))}
 	for i := range ok.Data {
-		sc := mapSceneResource(ok.Data[i])
+		sc := s.mapSceneResource(ctx, ok.Data[i])
 		if sc.GUID == "" {
 			// scene.Scene.GUID is required; drop scenes with no stable id
-			logger.Info("porndb: dropping scene with missing id",
+			s.logger.Info("porndb: dropping scene with missing id",
 				"operation", "searchScenes",
 				"title", sc.Title,
 				"external_guid", stringValue(sc.ExternalGUID),
@@ -150,7 +153,7 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 		return scene.Scene{}, false, nil
 	}
 
-	sc := mapSceneResource(data)
+	sc := s.mapSceneResource(ctx, data)
 	if sc.GUID == "" {
 		// scene.Scene.GUID is required; not-found rather than empty id
 		s.logger.Info("porndb: dropping scene with missing id",
@@ -168,7 +171,7 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 	return sc, true, nil
 }
 
-func mapSceneResource(r openapi.SceneResource) scene.Scene {
+func (s *Source) mapSceneResource(ctx context.Context, r openapi.SceneResource) scene.Scene {
 	sc := scene.Scene{
 		GUID:           optStr(r.ID),
 		Title:          optStr(r.Title),
@@ -191,7 +194,7 @@ func mapSceneResource(r openapi.SceneResource) scene.Scene {
 	if site, ok := r.Site.Get(); ok {
 		sc.Site = mapSite(site)
 	}
-	sc.Performers = mapPerformers(r.Performers)
+	sc.Performers = s.mapPerformers(ctx, r.Performers)
 	sc.Tags = mapTagNames(r.Tags)
 	sc.Directors = mapDirectors(r.Directors)
 
@@ -202,22 +205,53 @@ func mapSite(s openapi.SiteResource) *scene.Site {
 	return &scene.Site{Name: optStr(s.Name)}
 }
 
-func mapPerformers(in []openapi.PerformerResource) []scene.Performer {
+func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResource) []scene.Performer {
+	// Performer picture lookups are independent; run them concurrently while
+	// preserving the original performer order.
+	type mappedPerformer struct {
+		perf scene.Performer
+		ok   bool
+	}
+
+	results := make([]mappedPerformer, len(in))
+	var wg sync.WaitGroup
+	for i, p := range in {
+		wg.Add(1)
+		go func(i int, p openapi.PerformerResource) {
+			defer wg.Done()
+			// A panic in one performer's mapping must not crash the service;
+			// recover, log it, and drop just that performer.
+			defer func() {
+				if r := recover(); r != nil {
+					s.logger.Error("porndb: recovered panic while mapping performer; dropping performer",
+						"index", i,
+						"name", optStr(p.Name),
+						"panic", r,
+						"stack", string(debug.Stack()),
+					)
+					results[i] = mappedPerformer{}
+				}
+			}()
+
+			perf, ok, err := s.performerResolver.ResolvePerformer(ctx, p)
+			if err != nil {
+				// A resolution error drops just this performer.
+				s.logger.Error("porndb: error resolving performer; dropping performer",
+					"index", i, "name", optStr(p.Name), "err", err)
+				results[i] = mappedPerformer{}
+
+				return
+			}
+			results[i] = mappedPerformer{perf: perf, ok: ok}
+		}(i, p)
+	}
+	wg.Wait()
+
 	var out []scene.Performer
-	for _, p := range in {
-		name := optStr(p.Name)
-		if name == "" {
-			name = optStr(p.FullName)
+	for _, r := range results {
+		if r.ok {
+			out = append(out, r.perf)
 		}
-		if name == "" {
-			continue
-		}
-		out = append(out, scene.Performer{
-			Name:         name,
-			ImageURL:     urlPtr(optNilStr(p.Image)),
-			ThumbnailURL: urlPtr(optNilStr(p.Thumbnail)),
-			FaceURL:      urlPtr(optNilStr(p.Face)),
-		})
 	}
 
 	return out
@@ -332,17 +366,29 @@ func extraImages(r openapi.SceneResource) []string {
 }
 
 func urlPtr(raw string) *url.URL {
+	u, _ := urlPtrChecked(raw)
+
+	return u
+}
+
+// urlPtrChecked parses raw into an absolute URL. A nil URL is returned with a
+// reason when raw is empty, unparseable, or not an absolute URL (scheme and
+// host required).
+func urlPtrChecked(raw string) (*url.URL, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil
+		return nil, "empty"
 	}
 
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return nil
+	if err != nil {
+		return nil, "parse_error: " + err.Error()
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return nil, "not_absolute_url"
 	}
 
-	return u
+	return u, ""
 }
 
 func urlPtrs(raws []string) []*url.URL {
