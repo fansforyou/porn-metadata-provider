@@ -16,8 +16,6 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
 
-const httpTimeout = 5 * time.Second
-
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelInfo}))
 }
