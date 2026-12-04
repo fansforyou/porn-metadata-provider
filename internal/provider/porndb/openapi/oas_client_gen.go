@@ -294,13 +294,6 @@ type Invoker interface {
 	//
 	// GET /user/leaderboard
 	R640f24e347f94aa2c1088f662c13a704(ctx context.Context) (*R640f24e347f94aa2c1088f662c13a704OK, error)
-	// R792040006dcd269ab07b10ba86a2db59 invokes 792040006dcd269ab07b10ba86a2db59 operation.
-	//
-	// Requires an API token. Returns scenes from your favourite performers and sites over the last 7 days,
-	// grouped by day. Responses are cached for 1 hour.
-	//
-	// GET /feed
-	R792040006dcd269ab07b10ba86a2db59(ctx context.Context) ([]R792040006dcd269ab07b10ba86a2db59OKItem, error)
 	// SearchJav invokes searchJav operation.
 	//
 	// List/Search Jav.
@@ -7236,120 +7229,6 @@ func (c *Client) sendR640f24e347f94aa2c1088f662c13a704(ctx context.Context) (res
 
 	stage = "DecodeResponse"
 	result, err := decodeR640f24e347f94aa2c1088f662c13a704Response(resp)
-	if err != nil {
-		return res, errors.Wrap(err, "decode response")
-	}
-
-	return result, nil
-}
-
-// R792040006dcd269ab07b10ba86a2db59 invokes 792040006dcd269ab07b10ba86a2db59 operation.
-//
-// Requires an API token. Returns scenes from your favourite performers and sites over the last 7 days,
-// grouped by day. Responses are cached for 1 hour.
-//
-// GET /feed
-func (c *Client) R792040006dcd269ab07b10ba86a2db59(ctx context.Context) ([]R792040006dcd269ab07b10ba86a2db59OKItem, error) {
-	res, err := c.sendR792040006dcd269ab07b10ba86a2db59(ctx)
-	return res, err
-}
-
-func (c *Client) sendR792040006dcd269ab07b10ba86a2db59(ctx context.Context) (res []R792040006dcd269ab07b10ba86a2db59OKItem, err error) {
-	otelAttrs := []attribute.KeyValue{
-		otelogen.OperationID("792040006dcd269ab07b10ba86a2db59"),
-		semconv.HTTPRequestMethodKey.String("GET"),
-		semconv.URLTemplateKey.String("/feed"),
-	}
-	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
-
-	// Run stopwatch.
-	startTime := time.Now()
-	defer func() {
-		// Use floating point division here for higher precision (instead of Millisecond method).
-		elapsedDuration := time.Since(startTime)
-		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
-	}()
-
-	// Increment request counter.
-	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-
-	// Start a span for this request.
-	ctx, span := c.cfg.Tracer.Start(ctx, R792040006dcd269ab07b10ba86a2db59Operation,
-		trace.WithAttributes(otelAttrs...),
-		clientSpanKind,
-	)
-	// Track stage for error reporting.
-	var stage string
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, stage)
-			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
-		}
-		span.End()
-	}()
-
-	stage = "BuildURL"
-	u := uri.Clone(c.requestURL(ctx))
-	var pathParts [1]string
-	pathParts[0] = "/feed"
-	uri.AddPathParts(u, pathParts[:]...)
-
-	stage = "EncodeRequest"
-	r, err := ht.NewRequest(ctx, "GET", u)
-	if err != nil {
-		return res, errors.Wrap(err, "create request")
-	}
-
-	{
-		type bitset = [1]uint8
-		var satisfied bitset
-		{
-			stage = "Security:Sanctum"
-			switch err := c.securitySanctum(ctx, R792040006dcd269ab07b10ba86a2db59Operation, r); {
-			case err == nil: // if NO error
-				satisfied[0] |= 1 << 0
-			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
-				// Skip this security.
-			default:
-				return res, errors.Wrap(err, "security \"Sanctum\"")
-			}
-		}
-
-		if ok := func() bool {
-		nextRequirement:
-			for _, requirement := range []bitset{
-				{0b00000001},
-			} {
-				for i, mask := range requirement {
-					if satisfied[i]&mask != mask {
-						continue nextRequirement
-					}
-				}
-				return true
-			}
-			return false
-		}(); !ok {
-			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
-		}
-	}
-
-	stage = "SendRequest"
-	resp, err := c.cfg.Client.Do(r)
-	if err != nil {
-		return res, errors.Wrap(err, "do request")
-	}
-	body := resp.Body
-	defer func() {
-		// Drain the body to EOF before closing, so the underlying
-		// connection can be reused by the Transport regardless of the
-		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
-		_, _ = io.Copy(io.Discard, body)
-		_ = body.Close()
-	}()
-
-	stage = "DecodeResponse"
-	result, err := decodeR792040006dcd269ab07b10ba86a2db59Response(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

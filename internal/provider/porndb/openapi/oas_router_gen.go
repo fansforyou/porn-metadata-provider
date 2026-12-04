@@ -27,9 +27,6 @@ var (
 		"GET":  "Authorization",
 		"POST": "Authorization",
 	}
-	rn64AllowedHeaders = map[string]string{
-		"GET": "Authorization",
-	}
 	rn18AllowedHeaders = map[string]string{
 		"DELETE": "Authorization",
 	}
@@ -311,70 +308,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 
-			case 'f': // Prefix: "f"
+			case 'f': // Prefix: "favourites"
 
-				if l := len("f"); len(elem) >= l && elem[0:l] == "f" {
+				if l := len("favourites"); len(elem) >= l && elem[0:l] == "favourites" {
 					elem = elem[l:]
 				} else {
 					break
 				}
 
 				if len(elem) == 0 {
-					break
-				}
-				switch elem[0] {
-				case 'a': // Prefix: "avourites"
-
-					if l := len("avourites"); len(elem) >= l && elem[0:l] == "avourites" {
-						elem = elem[l:]
-					} else {
-						break
+					// Leaf node.
+					switch r.Method {
+					case "GET":
+						s.handleListFavoritesRequest([0]string{}, elemIsEscaped, w, r)
+					case "POST":
+						s.handleToggleFavoritesRequest([0]string{}, elemIsEscaped, w, r)
+					default:
+						s.notAllowed(w, r, notAllowedParams{
+							allowedMethods: "GET,POST",
+							allowedHeaders: rn56AllowedHeaders,
+							acceptPost:     "",
+							acceptPatch:    "",
+						})
 					}
 
-					if len(elem) == 0 {
-						// Leaf node.
-						switch r.Method {
-						case "GET":
-							s.handleListFavoritesRequest([0]string{}, elemIsEscaped, w, r)
-						case "POST":
-							s.handleToggleFavoritesRequest([0]string{}, elemIsEscaped, w, r)
-						default:
-							s.notAllowed(w, r, notAllowedParams{
-								allowedMethods: "GET,POST",
-								allowedHeaders: rn56AllowedHeaders,
-								acceptPost:     "",
-								acceptPatch:    "",
-							})
-						}
-
-						return
-					}
-
-				case 'e': // Prefix: "eed"
-
-					if l := len("eed"); len(elem) >= l && elem[0:l] == "eed" {
-						elem = elem[l:]
-					} else {
-						break
-					}
-
-					if len(elem) == 0 {
-						// Leaf node.
-						switch r.Method {
-						case "GET":
-							s.handleR792040006dcd269ab07b10ba86a2db59Request([0]string{}, elemIsEscaped, w, r)
-						default:
-							s.notAllowed(w, r, notAllowedParams{
-								allowedMethods: "GET",
-								allowedHeaders: rn64AllowedHeaders,
-								acceptPost:     "",
-								acceptPatch:    "",
-							})
-						}
-
-						return
-					}
-
+					return
 				}
 
 			case 'h': // Prefix: "hashes"
@@ -1812,77 +1770,38 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 					}
 				}
 
-			case 'f': // Prefix: "f"
+			case 'f': // Prefix: "favourites"
 
-				if l := len("f"); len(elem) >= l && elem[0:l] == "f" {
+				if l := len("favourites"); len(elem) >= l && elem[0:l] == "favourites" {
 					elem = elem[l:]
 				} else {
 					break
 				}
 
 				if len(elem) == 0 {
-					break
-				}
-				switch elem[0] {
-				case 'a': // Prefix: "avourites"
-
-					if l := len("avourites"); len(elem) >= l && elem[0:l] == "avourites" {
-						elem = elem[l:]
-					} else {
-						break
+					// Leaf node.
+					switch method {
+					case "GET":
+						r.name = ListFavoritesOperation
+						r.summary = "List/Show Favorites"
+						r.operationID = "listFavorites"
+						r.operationGroup = ""
+						r.pathPattern = "/favourites"
+						r.args = args
+						r.count = 0
+						return r, true
+					case "POST":
+						r.name = ToggleFavoritesOperation
+						r.summary = "Show's whether a resource is a favourite"
+						r.operationID = "toggleFavorites"
+						r.operationGroup = ""
+						r.pathPattern = "/favourites"
+						r.args = args
+						r.count = 0
+						return r, true
+					default:
+						return
 					}
-
-					if len(elem) == 0 {
-						// Leaf node.
-						switch method {
-						case "GET":
-							r.name = ListFavoritesOperation
-							r.summary = "List/Show Favorites"
-							r.operationID = "listFavorites"
-							r.operationGroup = ""
-							r.pathPattern = "/favourites"
-							r.args = args
-							r.count = 0
-							return r, true
-						case "POST":
-							r.name = ToggleFavoritesOperation
-							r.summary = "Show's whether a resource is a favourite"
-							r.operationID = "toggleFavorites"
-							r.operationGroup = ""
-							r.pathPattern = "/favourites"
-							r.args = args
-							r.count = 0
-							return r, true
-						default:
-							return
-						}
-					}
-
-				case 'e': // Prefix: "eed"
-
-					if l := len("eed"); len(elem) >= l && elem[0:l] == "eed" {
-						elem = elem[l:]
-					} else {
-						break
-					}
-
-					if len(elem) == 0 {
-						// Leaf node.
-						switch method {
-						case "GET":
-							r.name = R792040006dcd269ab07b10ba86a2db59Operation
-							r.summary = "Get your feed"
-							r.operationID = "792040006dcd269ab07b10ba86a2db59"
-							r.operationGroup = ""
-							r.pathPattern = "/feed"
-							r.args = args
-							r.count = 0
-							return r, true
-						default:
-							return
-						}
-					}
-
 				}
 
 			case 'h': // Prefix: "hashes"

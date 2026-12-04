@@ -50,7 +50,6 @@ const (
 	ListTagsOperation                          OperationName = "ListTags"
 	MeOperation                                OperationName = "Me"
 	R640f24e347f94aa2c1088f662c13a704Operation OperationName = "R640f24e347f94aa2c1088f662c13a704"
-	R792040006dcd269ab07b10ba86a2db59Operation OperationName = "R792040006dcd269ab07b10ba86a2db59"
 	SearchJavOperation                         OperationName = "SearchJav"
 	SearchMoviesOperation                      OperationName = "SearchMovies"
 	SearchScenesOperation                      OperationName = "SearchScenes"
