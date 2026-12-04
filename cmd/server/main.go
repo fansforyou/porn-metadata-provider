@@ -9,10 +9,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
+	"reflect"
 	"syscall"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/subosito/gotenv"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
@@ -30,17 +31,22 @@ func main() {
 
 	loadDotenv(logger)
 
-	if envBool("FANSFORYOU_DEBUG") {
+	cfg, err := env.ParseAsWithOptions[Config](env.Options{
+		FuncMap: map[reflect.Type]env.ParserFunc{
+			reflect.TypeOf(false): parseBool,
+		},
+	})
+	if err != nil {
+		logger.Error("failed to parse environment", "err", err)
+		os.Exit(1)
+	}
+
+	if cfg.Debug {
 		level.Set(slog.LevelDebug)
 		logger.Info("debug logging enabled")
 	}
 
-	devMode := envBool("FANSFORYOU_DEV_MODE")
-
-	// Server configuration.
-	port := envOr("PORT", "3000")
-
-	porndbProvider, closePerformerCache, err := pornDBProviderService(devMode, logger, http.DefaultClient)
+	porndbProvider, closePerformerCache, err := pornDBProviderService(cfg, logger, http.DefaultClient)
 	if err != nil {
 		logger.Error("failed to construct PornDB provider", "err", err)
 		os.Exit(1)
@@ -52,7 +58,7 @@ func main() {
 	handler := provider.NewHTTPHandler(services, logger)
 
 	srv := &http.Server{
-		Addr:              ":" + port,
+		Addr:              ":" + cfg.Port,
 		Handler:           handler,
 		ReadHeaderTimeout: 15 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -64,7 +70,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logProviderEndpoints(services, port, logger)
+		logProviderEndpoints(services, cfg.Port, logger)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -120,28 +126,33 @@ func loadDotenv(logger *slog.Logger) {
 	}
 }
 
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-
-	return def
+// Config holds process configuration read from environment variables.
+type Config struct {
+	Debug          bool   `env:"FANSFORYOU_DEBUG" envDefault:"false"`
+	DevMode        bool   `env:"FANSFORYOU_DEV_MODE" envDefault:"false"`
+	Port           string `env:"PORT" envDefault:"3000"`
+	PornDBBaseURL  string `env:"PORNDB_BASE_URL" envDefault:"https://api.theporndb.net"`
+	PornDBAPIToken string `env:"PORNDB_API_TOKEN"`
 }
 
-// envBool reports whether an environment variable is set to a truthy value.
-func envBool(key string) bool {
-	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
-
-	return v == "1" || v == "true" || v == "yes" || v == "on"
+func parseBool(v string) (any, error) {
+	switch v {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return nil, fmt.Errorf("invalid boolean %q", v)
+	}
 }
 
 // pornDBProviderService constructs a PornDB provider service. The returned
 // closer releases the in-memory performer lookup cache and must be called on
 // shutdown.
-func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.Client) (*provider.Service, func(), error) {
+func pornDBProviderService(cfg Config, logger *slog.Logger, httpClient *http.Client) (*provider.Service, func(), error) {
 	// The PornDB API configuration.
-	baseURL := envOr("PORNDB_BASE_URL", "https://api.theporndb.net")
-	token := os.Getenv("PORNDB_API_TOKEN")
+	baseURL := cfg.PornDBBaseURL
+	token := cfg.PornDBAPIToken
 
 	if token == "" {
 		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
@@ -161,7 +172,7 @@ func pornDBProviderService(devMode bool, logger *slog.Logger, httpClient *http.C
 	}
 	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
 	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
-	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", pornDBSource, provider.WithLogger(logger), provider.WithDevMode(devMode))
+	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", pornDBSource, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
 	if err != nil {
 		cachingPerformerLookup.Close()
 
