@@ -113,8 +113,9 @@ This provider implements only the `metadata` and `match` features. It does not
 provide a content catalog or the global `search` feature, so Plex's main search
 box will not return PornDB scenes; use Fix Match/Match to find them.
 
-See `docs/MediaProvider.md`, `docs/Metadata.md`, `docs/API Endpoints.md` for the
-Plex Media Provider specification this implements.
+See `docs/MediaProvider.md`, `docs/Metadata.md`, and the
+[Plex Metadata Providers documentation](https://developer.plex.tv/pms/#section/API-Info/Metadata-Providers)
+for the Plex Media Provider specification this implements.
 
 ## The PornDB client
 
@@ -139,8 +140,7 @@ repaired spec.
 
 - `internal/scene` — provider-agnostic scene domain model
 - `internal/provider` — **`SceneSource` interface** (not-found first class:
-  `(result, found, error)`), `Chain` (try multiple sources, first match wins),
-  Plex match/metadata mapping, HTTP handlers
+  `(result, found, error)`), Plex match/metadata mapping, HTTP handlers
 - `internal/provider/porndb` — PornDB-specific code: `Source` plus the
   generated The PornDB API client in `internal/provider/porndb/openapi`
 - `internal/plex` — Plex Media Provider data model
