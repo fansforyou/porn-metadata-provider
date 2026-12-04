@@ -17,8 +17,10 @@ import (
 	"github.com/subosito/gotenv"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/onlyfans"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
 )
 
 const httpTimeout = 30 * time.Second
@@ -47,20 +49,12 @@ func main() {
 		logger.Info("debug logging enabled")
 	}
 
-	porndbProvider, closePerformerCache, err := pornDBProviderService(cfg, logger, http.DefaultClient)
+	services, closePerformerCache, err := buildServices(cfg, logger, http.DefaultClient)
 	if err != nil {
-		logger.Error("failed to construct PornDB provider", "err", err)
+		logger.Error("failed to construct providers", "err", err)
 		os.Exit(1)
 	}
 	defer closePerformerCache()
-
-	pmvhavenProvider, err := pmvhavenProviderService(cfg, logger, http.DefaultClient)
-	if err != nil {
-		logger.Error("failed to construct PMVHaven provider", "err", err)
-		os.Exit(1)
-	}
-
-	services := []*provider.Service{porndbProvider, pmvhavenProvider}
 
 	handler := provider.NewHTTPHandler(services, logger)
 
@@ -100,6 +94,75 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.Warn("graceful shutdown failed", "err", err)
 	}
+}
+
+func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client) ([]*provider.Service, func(), error) {
+	pornDBSource, closePerformerCache, err := newPornDBSource(cfg, logger, httpClient)
+	if err != nil {
+		return nil, noopClose, fmt.Errorf("failed to construct PornDB source: %w", err)
+	}
+
+	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct PMVHaven source: %w", err)
+	}
+
+	onlyfansSource, err := newOnlyFansSource(cfg, logger, httpClient)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct OnlyFans source: %w", err)
+	}
+
+	porndbProvider, err := newProviderService("porndb", "The FansForYou PornDB Provider", pornDBSource, cfg, logger)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+	}
+
+	pmvhavenProvider, err := newProviderService("pmvhaven", "The FansForYou PMVHaven Provider", pmvhavenSource, cfg, logger)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct PMVHaven provider service: %w", err)
+	}
+
+	onlyfansProvider, err := newProviderService("onlyfans", "The FansForYou OnlyFans Provider", onlyfansSource, cfg, logger)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct OnlyFans provider service: %w", err)
+	}
+
+	// Combined provider: keep individual providers mounted, but expose one
+	// Plex-facing provider that routes each file to exactly one source.
+	routerSource, err := router.NewSource(logger,
+		router.Route{Name: "onlyfans", Source: onlyfansSource},
+		router.Route{Name: "pmvhaven", Source: pmvhavenSource},
+		router.Route{Name: "porndb", Source: pornDBSource},
+	)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct combined source: %w", err)
+	}
+
+	combinedProvider, err := newProviderService("all", "The FansForYou Combined Provider", routerSource, cfg, logger)
+	if err != nil {
+		closePerformerCache()
+
+		return nil, noopClose, fmt.Errorf("failed to construct combined provider service: %w", err)
+	}
+
+	return []*provider.Service{combinedProvider, porndbProvider, pmvhavenProvider, onlyfansProvider}, closePerformerCache, nil
+}
+
+// newProviderService builds one Plex-facing provider from a scene source.
+func newProviderService(slug, title string, source provider.SceneSource, cfg Config, logger *slog.Logger) (*provider.Service, error) {
+	return provider.NewService(slug, title, source, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
 }
 
 // logProviderEndpoints logs where each provider and its match endpoint are
@@ -142,6 +205,10 @@ type Config struct {
 	PornDBAPIToken string `env:"PORNDB_API_TOKEN"`
 
 	PMVHavenBaseURL string `env:"PMVHAVEN_BASE_URL" envDefault:"https://pmvhaven.com"`
+
+	OnlyFansBaseURL string `env:"ONLYFANS_BASE_URL" envDefault:"https://v1.onlyfansapi.io"`
+	OnlyFansAPIKey  string `env:"ONLYFANS_API_KEY"`
+	OnlyFansAcctID  string `env:"ONLYFANS_ACCOUNT_ID"`
 }
 
 func parseBool(v string) (any, error) {
@@ -155,10 +222,10 @@ func parseBool(v string) (any, error) {
 	}
 }
 
-// pornDBProviderService constructs a PornDB provider service. The returned
-// closer releases the in-memory performer lookup cache and must be called on
+// newPornDBSource constructs a PornDB scene source. The returned closer
+// releases the in-memory performer lookup cache and must be called on
 // shutdown.
-func pornDBProviderService(cfg Config, logger *slog.Logger, httpClient *http.Client) (*provider.Service, func(), error) {
+func newPornDBSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*porndb.Source, func(), error) {
 	// The PornDB API configuration.
 	baseURL := cfg.PornDBBaseURL
 	token := cfg.PornDBAPIToken
@@ -180,29 +247,29 @@ func pornDBProviderService(cfg Config, logger *slog.Logger, httpClient *http.Cli
 		return nil, noopClose, fmt.Errorf("failed to construct performer lookup cache: %w", err)
 	}
 	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
-	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
-	porndbProvider, err := provider.NewService("porndb", "The FansForYou PornDB Provider", pornDBSource, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
-	if err != nil {
-		cachingPerformerLookup.Close()
 
-		return nil, noopClose, fmt.Errorf("failed to construct PornDB provider service: %w", err)
-	}
-
-	return porndbProvider, cachingPerformerLookup.Close, nil
+	return porndb.NewSource(logger, oapiClient, performerResolver), cachingPerformerLookup.Close, nil
 }
 
-func pmvhavenProviderService(cfg Config, logger *slog.Logger, httpClient *http.Client) (*provider.Service, error) {
+func newPMVHavenSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*pmvhaven.Source, error) {
 	source, err := pmvhaven.NewSource(logger, cfg.PMVHavenBaseURL, httpClient, httpTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct PMVHaven source: %w", err)
 	}
 
-	p, err := provider.NewService("pmvhaven", "The FansForYou PMVHaven Provider", source, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
+	return source, nil
+}
+
+func newOnlyFansSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*onlyfans.Source, error) {
+	source, err := onlyfans.NewSource(logger, cfg.OnlyFansBaseURL, cfg.OnlyFansAPIKey, cfg.OnlyFansAcctID, httpClient, httpTimeout)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct PMVHaven provider service: %w", err)
+		return nil, fmt.Errorf("failed to construct OnlyFans source: %w", err)
+	}
+	if cfg.OnlyFansAPIKey == "" {
+		logger.Warn("no OnlyFans API key configured (set ONLYFANS_API_KEY); OnlyFans API requests will fail")
 	}
 
-	return p, nil
+	return source, nil
 }
 
 // noopClose is a no-op closer.

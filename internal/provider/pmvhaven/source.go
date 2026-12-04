@@ -79,6 +79,11 @@ func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.S
 
 		return scene.SearchResult{}, false, nil
 	}
+	if !s.CanMatch(q) {
+		s.logger.Debug("pmvhaven: search skipped; not a PMV folder match", "q", title, "filename", q.Filename, "guid", q.Guid)
+
+		return scene.SearchResult{}, false, nil
+	}
 
 	query := searchQuery(title, q.Limit, q.Page)
 	s.logger.Debug("pmvhaven: searching scenes", "q", title, "query", query.Encode())
@@ -110,6 +115,14 @@ func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.S
 	)
 
 	return out, found, nil
+}
+
+// CanMatch implements provider.MatchClassifier. PMV files are identified by
+// being inside a PMV or PMVs folder, so ordinary files are opted out without
+// an upstream lookup. A strict OnlyFans file is not claimed even inside a PMV
+// folder.
+func (s *Source) CanMatch(q scene.SearchQuery) bool {
+	return provider.ClassifyMatch(q) == provider.MatchPMV
 }
 
 func searchQuery(title string, limit, page int) url.Values {

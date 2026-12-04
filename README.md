@@ -3,10 +3,12 @@
 A Golang-based, Plex-compatible **custom metadata provider** for porn scenes,
 exposing metadata to Plex as **movies**.
 
-Scene sources include [The PornDB](https://theporndb.net) and
-[PMVHaven](https://pmvhaven.com). PMVHaven support uses PMVHaven's **undocumented,
-read-only JSON API** under `/api/videos`; it is not an official PMVHaven API and
-can change without notice. No PMVHaven API key is required.
+Scene sources include [The PornDB](https://theporndb.net),
+[PMVHaven](https://pmvhaven.com), and [OnlyFans API](https://docs.onlyfansapi.io/introduction).
+PMVHaven support uses PMVHaven's **undocumented, read-only JSON API** under
+`/api/videos`; it is not an official PMVHaven API and can change without notice.
+No PMVHaven API key is required. OnlyFans API requires `ONLYFANS_API_KEY`, and
+public-only matching synthesizes scene data when a post is hidden or unavailable.
 
 Scene search is served through the Plex Media Provider **match** feature; full
 scene details through the **metadata** feature; images through the recommended
@@ -15,15 +17,29 @@ scene details through the **metadata** feature; images through the recommended
 ## Features
 
 Each provider is mounted under its source name, so the PornDB provider lives at
-`/porndb` and the PMVHaven provider lives at `/pmvhaven`. The paths below show
-the `/porndb` prefix; use `/pmvhaven` for PMVHaven, or a provider mounted at the
-root would omit it.
+`/porndb`, the PMVHaven provider lives at `/pmvhaven`, and the OnlyFans provider
+lives at `/onlyfans`. Each individual provider remains available and decides to
+return no match for a file it does not support. A combined provider is also
+mounted at `/all`, keeping the individual providers intact while exposing one
+Plex-facing provider that routes each file to exactly one source.
+
+- strict `OnlyFans - <account> - <date> - <postID> - <title>` filename/title → OnlyFans;
+- file inside a `PMV` or `PMVs` folder → PMVHaven;
+- everything else → PornDB.
+
+The source that claims a file is the only one asked; a miss is not retried on
+another source. Combined rating keys are prefixed with the source name
+(`onlyfans-...`, `pmvhaven-...`, `porndb-...`) so metadata refresh requests are
+routed back to the same source. The paths below show the `/porndb` prefix; use
+`/pmvhaven`, `/onlyfans`, `/all`, or a provider mounted at the root would omit
+it.
 
 - `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match` features)
 - `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`
 - `GET /porndb/library/metadata/{ratingKey}` — full movie metadata for a PornDB scene (ratingKey = PornDB scene UUID)
 - `GET /porndb/library/metadata/{ratingKey}/images` — all image assets
 - `GET /porndb/library/metadata/{ratingKey}/children` and `/grandchildren` — empty paged responses (movies have no children)
+- `POST /all/library/metadata/matches` — combined match using the routing rules above
 - `GET /health` — liveness check shared by all providers
 
 Multiple providers can share one listener. Each provider's identifier, title,
@@ -64,9 +80,38 @@ The PMVHaven provider identifier / GUID scheme is
 mode), titled `The FansForYou PMVHaven Provider`. Its root URL is
 `http://<host>:<PORT>/pmvhaven`.
 
+The OnlyFans provider identifier / GUID scheme is
+`tv.plex.agents.custom.fansforyou.onlyfans` (`.development` appended in dev
+mode), titled `The FansForYou OnlyFans Provider`. Its root URL is
+`http://<host>:<PORT>/onlyfans`. OnlyFans filenames matching
+`OnlyFans - <OnlyFans account ID> - <YYYY-MM-DD> - <post ID> - <title>.mp4`
+are parsed. Public creator profile and post data are used when available; hidden
+posts are synthesized with `ONLYFANS_API_KEY`, `ONLYFANS_BASE_URL`, and optional
+`ONLYFANS_ACCOUNT_ID`. Scene rating keys are `<account>-<postID>-d<YYYYMMDD>`;
+the date suffix lets metadata lookups keep the release date after a restart.
+Legacy `<account>-<postID>` keys continue to resolve.
+
+The combined provider identifier / GUID scheme is
+`tv.plex.agents.custom.fansforyou.all` (`.development` appended in dev mode),
+titled `The FansForYou Combined Provider`. Its root URL is
+`http://<host>:<PORT>/all`. It exposes the same match/metadata features, but
+routes to one source and prefixes rating keys with `onlyfans-`, `pmvhaven-`, or
+`porndb-`.
+
+PMV files must be stored under a directory named `PMV` or `PMVs`
+(case-insensitive); a title or filename that merely contains "PMV" is not
+enough. A strict OnlyFans file is handled by OnlyFans even if it is inside a
+PMV folder. PornDB opts out of OnlyFans files and PMV-folder files. This
+provider-level opt-out does not override Plex's agent selection: Plex uses one
+primary provider per agent, so choose the correct provider for each match.
+
 Add the provider in Plex Media Server pointing at the provider **root** URL,
-including the `/porndb` or `/pmvhaven` prefix, and choose it for a **movie**
-library:
+including the `/all`, `/porndb`, `/pmvhaven`, or `/onlyfans` prefix, and choose
+it for a **movie** library:
+
+```
+http://<host>:<PORT>/all
+```
 
 ```
 http://<host>:<PORT>/porndb
@@ -74,6 +119,10 @@ http://<host>:<PORT>/porndb
 
 ```
 http://<host>:<PORT>/pmvhaven
+```
+
+```
+http://<host>:<PORT>/onlyfans
 ```
 
 Important:
@@ -107,28 +156,53 @@ Adding the provider URL only registers it. Plex also needs a **metadata agent**
 that uses it, and the library must be switched to that agent:
 
 1. Go to **Settings → Metadata Agents → Add Provider** and enter the root URL
-   above.
-2. On the same screen click **Add Agent**, give it a name (for example
-   "FansForYou PornDB"), and choose **The FansForYou PornDB Provider** as the
-   *Primary* metadata provider. Optionally add **Plex Local Media** as an
-   additional provider. Save the agent.
+   for each provider you want to use (`/all`, `/porndb`, `/pmvhaven`,
+   `/onlyfans`).
+2. Click **Add Agent**, give it a name (for example "FansForYou"), and choose
+   the provider that should perform matching as the *Primary* metadata
+   provider. Optionally add **Plex Local Media** as an additional provider.
+   Save the agent. For a mixed library, choose `The FansForYou Combined
+   Provider` (`/all`). Choose `The FansForYou OnlyFans Provider`,
+   `The FansForYou PMVHaven Provider`, or `The FansForYou PornDB Provider`
+   when you want only one source.
 3. Edit the movie library (or create a new one), open **Advanced**, set
    **Agent** to the agent you just created, and save.
 4. If the new agent does not appear in the dropdown, hard-refresh Plex Web
    (`Ctrl+Shift+R`); the list is cached in the browser.
 
+**Plex matches only with the agent's primary provider.** Additional providers
+in the same agent only augment metadata after the primary provider has matched,
+and there is no fall-through: if the primary returns no match, Plex does not
+then try an additional provider. A provider returning no results for a file it
+does not support does not make Plex try another provider. The combined `/all`
+provider solves this inside one provider; with separate providers, create a
+separate agent for each.
+
+**Provider-level opt-out rules:** OnlyFans returns no match for a file that is
+not a strict `OnlyFans - <account> - <date> - <postID> - <title>`; PMVHaven
+returns no match unless the file is inside a `PMV` or `PMVs` folder; PornDB
+returns no match for OnlyFans files or PMV-folder files. PMV files must be in
+a `PMV`/`PMVs` folder; a title containing "PMV" is not enough. The combined
+provider applies these rules before calling a source.
+
+The provider logs show the incoming request URI, so you can confirm which
+provider Plex is calling: `/all/library/metadata/matches`,
+`/porndb/library/metadata/matches`, `/pmvhaven/library/metadata/matches`, or
+`/onlyfans/library/metadata/matches`.
+
 Matching then works through Plex's own match flow:
 
 - **New or unmatched files:** run **Scan Library Files** on the library.
 - **Existing items:** open the item, choose **Fix Match** (or **Match** when it
-  is unmatched), open **Search Options**, select your custom agent, and search.
+  is unmatched), open **Search Options**, select the correct custom agent, and
+  search.
 - Changing the library agent does **not** re-match items that are already
   matched. Use **Fix Match** on those items. **Refresh Metadata** updates an
   existing match but does not switch it to another agent.
 
-This provider implements only the `metadata` and `match` features. It does not
+Each provider implements only the `metadata` and `match` features. They do not
 provide a content catalog or the global `search` feature, so Plex's main search
-box will not return PornDB scenes; use Fix Match/Match to find them.
+box will not return provider scenes; use Fix Match/Match to find them.
 
 See the
 [Plex Metadata Providers documentation](https://developer.plex.tv/pms/#section/API-Info/Metadata-Providers)
@@ -162,6 +236,10 @@ repaired spec.
   generated The PornDB API client in `internal/provider/porndb/openapi`
 - `internal/provider/pmvhaven` — PMVHaven-specific code: `Source` for the
   undocumented read-only JSON API
+- `internal/provider/onlyfans` — OnlyFans API `Source`, public profile matching,
+  optional List Posts matching, and hidden-post scene synthesis
+- `internal/provider/router` — combined `Source` that uses `CanMatch` to pick
+  one source and prefixes rating keys with the owner
 - `internal/plex` — Plex Media Provider data model
 - `cmd/server` — entrypoint
 
@@ -205,8 +283,11 @@ missing `.env` is allowed (useful when running in a container).
 | `PORNDB_API_TOKEN` | _(none)_ | The PornDB API token (`Authorization: Bearer ...`). |
 | `PORNDB_BASE_URL` | `https://api.theporndb.net` | PornDB API root. |
 | `PMVHAVEN_BASE_URL` | `https://pmvhaven.com` | PMVHaven origin; undocumented `/api/videos` endpoints are appended. No API key is required. |
+| `ONLYFANS_BASE_URL` | `https://v1.onlyfansapi.io` | OnlyFans API base URL. |
+| `ONLYFANS_API_KEY` | _(none)_ | OnlyFans API key sent as `x-api-key`. |
+| `ONLYFANS_ACCOUNT_ID` | _(none)_ | Optional connected OnlyFans account ID returned by account authentication; enables exact post and List Posts lookups. |
 | `PORT` | `3000` | HTTP listen port. |
-| `FANSFORYOU_DEBUG` | `false` | Enable verbose debug logging. Logs incoming Plex match requests (including request bodies) and PornDB search queries/results. Set to `true`, `1`, `yes`, or `on`. |
+| `FANSFORYOU_DEBUG` | `false` | Enable verbose debug logging. Logs incoming Plex match requests (including request bodies) and provider match queries/results. Only `true` and `false` are supported. |
 | `FANSFORYOU_DEV_MODE` | `false` | Runs the provider as a development instance so that a single Plex instance can point to both the released provider and a development instance |
 
 ## Try it
