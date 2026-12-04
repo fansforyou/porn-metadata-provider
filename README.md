@@ -1,8 +1,12 @@
-# FansForYou PornDB Plex Metadata Provider
+# FansForYou Porn Plex Metadata Provider
 
-A Golang-based, Plex-compatible **custom metadata provider** that searches
-[The PornDB](https://theporndb.net) for **scenes** and exposes them to Plex as
-**movies**.
+A Golang-based, Plex-compatible **custom metadata provider** for porn scenes,
+exposing metadata to Plex as **movies**.
+
+Scene sources include [The PornDB](https://theporndb.net) and
+[PMVHaven](https://pmvhaven.com). PMVHaven support uses PMVHaven's **undocumented,
+read-only JSON API** under `/api/videos`; it is not an official PMVHaven API and
+can change without notice. No PMVHaven API key is required.
 
 Scene search is served through the Plex Media Provider **match** feature; full
 scene details through the **metadata** feature; images through the recommended
@@ -11,8 +15,9 @@ scene details through the **metadata** feature; images through the recommended
 ## Features
 
 Each provider is mounted under its source name, so the PornDB provider lives at
-`/porndb`. The paths below show that prefix; a provider mounted at the root
-would omit it.
+`/porndb` and the PMVHaven provider lives at `/pmvhaven`. The paths below show
+the `/porndb` prefix; use `/pmvhaven` for PMVHaven, or a provider mounted at the
+root would omit it.
 
 - `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match` features)
 - `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`
@@ -54,11 +59,21 @@ provider slug with `provider.ProviderIdentifier("porndb", false)`, which
 returns `(string, error)`. With dev mode enabled, the identifier gains a
 `.development` suffix.
 
+The PMVHaven provider identifier / GUID scheme is
+`tv.plex.agents.custom.fansforyou.pmvhaven` (`.development` appended in dev
+mode), titled `The FansForYou PMVHaven Provider`. Its root URL is
+`http://<host>:<PORT>/pmvhaven`.
+
 Add the provider in Plex Media Server pointing at the provider **root** URL,
-including the `/porndb` prefix, and choose it for a **movie** library:
+including the `/porndb` or `/pmvhaven` prefix, and choose it for a **movie**
+library:
 
 ```
 http://<host>:<PORT>/porndb
+```
+
+```
+http://<host>:<PORT>/pmvhaven
 ```
 
 Important:
@@ -145,6 +160,8 @@ repaired spec.
   `(result, found, error)`), Plex match/metadata mapping, HTTP handlers
 - `internal/provider/porndb` — PornDB-specific code: `Source` plus the
   generated The PornDB API client in `internal/provider/porndb/openapi`
+- `internal/provider/pmvhaven` — PMVHaven-specific code: `Source` for the
+  undocumented read-only JSON API
 - `internal/plex` — Plex Media Provider data model
 - `cmd/server` — entrypoint
 
@@ -187,6 +204,7 @@ missing `.env` is allowed (useful when running in a container).
 |---|---|---|
 | `PORNDB_API_TOKEN` | _(none)_ | The PornDB API token (`Authorization: Bearer ...`). |
 | `PORNDB_BASE_URL` | `https://api.theporndb.net` | PornDB API root. |
+| `PMVHAVEN_BASE_URL` | `https://pmvhaven.com` | PMVHaven origin; undocumented `/api/videos` endpoints are appended. No API key is required. |
 | `PORT` | `3000` | HTTP listen port. |
 | `FANSFORYOU_DEBUG` | `false` | Enable verbose debug logging. Logs incoming Plex match requests (including request bodies) and PornDB search queries/results. Set to `true`, `1`, `yes`, or `on`. |
 | `FANSFORYOU_DEV_MODE` | `false` | Runs the provider as a development instance so that a single Plex instance can point to both the released provider and a development instance |

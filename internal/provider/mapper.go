@@ -40,6 +40,36 @@ func SceneGuid(identifier, ratingKey string) string {
 	return identifier + "://" + plex.TypeMovie + "/" + ratingKey
 }
 
+// SceneToPlexMatch maps a scene to a Plex match result. Match-only titles may
+// include " by <artist>" for display; the metadata endpoint still returns only
+// the canonical scene title.
+func SceneToPlexMatch(sc scene.Scene, identifier string, logger *slog.Logger) plex.Metadata {
+	md := SceneToPlexMetadata(sc, identifier, logger)
+	if artist := matchArtistName(sc); artist != "" && !strings.Contains(strings.ToLower(md.Title), strings.ToLower(artist)) {
+		md.Title += " by " + artist
+	}
+
+	return md
+}
+
+func matchArtistName(sc scene.Scene) string {
+	if sc.Site != nil && strings.TrimSpace(sc.Site.Name) != "" {
+		return strings.TrimSpace(sc.Site.Name)
+	}
+	for _, p := range sc.Performers {
+		if strings.TrimSpace(p.Name) != "" {
+			return strings.TrimSpace(p.Name)
+		}
+	}
+	for _, d := range sc.Directors {
+		if strings.TrimSpace(d.Name) != "" {
+			return strings.TrimSpace(d.Name)
+		}
+	}
+
+	return ""
+}
+
 // SceneToPlexMetadata maps a scene.Scene to a Plex movie Metadata object.
 // The key is relative to the provider root URL configured in Plex, so it does
 // not include the provider's mount prefix. An optional logger receives debug

@@ -12,6 +12,7 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
+	pmpurl "github.com/fansforyou/porn-metadata-provider/internal/url"
 )
 
 // Source is a SceneSource backed by The PornDB API (api.theporndb.net).
@@ -177,9 +178,9 @@ func (s *Source) mapSceneResource(ctx context.Context, r openapi.SceneResource) 
 		Title:          optStr(r.Title),
 		ExternalGUID:   externalGUID(optStr(r.ExternalID)),
 		Description:    stringPtr(optStr(r.Description)),
-		PosterURL:      urlPtr(bestPoster(r)),
-		BackgroundURL:  urlPtr(bestBackground(r)),
-		BackImageURL:   urlPtr(bestBackImage(r)),
+		PosterURL:      pmpurl.URLPtr(bestPoster(r)),
+		BackgroundURL:  pmpurl.URLPtr(bestBackground(r)),
+		BackImageURL:   pmpurl.URLPtr(bestBackImage(r)),
 		ExtraImageURLs: urlPtrs(extraImages(r)),
 	}
 
@@ -365,36 +366,10 @@ func extraImages(r openapi.SceneResource) []string {
 	return out
 }
 
-func urlPtr(raw string) *url.URL {
-	u, _ := urlPtrChecked(raw)
-
-	return u
-}
-
-// urlPtrChecked parses raw into an absolute URL. A nil URL is returned with a
-// reason when raw is empty, unparseable, or not an absolute URL (scheme and
-// host required).
-func urlPtrChecked(raw string) (*url.URL, string) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, "empty"
-	}
-
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, "parse_error: " + err.Error()
-	}
-	if u.Scheme == "" || u.Host == "" {
-		return nil, "not_absolute_url"
-	}
-
-	return u, ""
-}
-
 func urlPtrs(raws []string) []*url.URL {
 	var out []*url.URL
 	for _, raw := range raws {
-		if u := urlPtr(raw); u != nil {
+		if u := pmpurl.URLPtr(raw); u != nil {
 			out = append(out, u)
 		}
 	}

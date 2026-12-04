@@ -11,6 +11,7 @@ import (
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
+	pmpurl "github.com/fansforyou/porn-metadata-provider/internal/url"
 )
 
 // PerformerResolver separates performer resolution from scene mapping: it
@@ -331,7 +332,7 @@ func posterURLs(posters []openapi.MediaResource) []string {
 // pictureURL parses a raw performer picture URL, logging when a non-empty
 // value is dropped because it cannot be resolved to an absolute URL.
 func pictureURL(logger *slog.Logger, performer, field, raw string) *url.URL {
-	u, reason := urlPtrChecked(raw)
+	u, reason := pmpurl.URLPtrChecked(raw)
 	if u == nil && raw != "" && logger != nil {
 		logger.Debug("porndb: dropping performer picture URL",
 			"performer", performer, "field", field, "raw", raw, "reason", reason)
