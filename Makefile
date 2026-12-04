@@ -54,4 +54,20 @@ verify-generated: fix-spec
 		|| (echo "generated code is out of date; run 'make regenerate'" >&2; exit 1)
 
 run:
-	go run ./cmd/server
+	git fetch origin
+	@set -e; \
+	latest_tag=$$(git tag --sort=-v:refname | head -n 1); \
+	latest_tag=$${latest_tag:-v0.0.0}; \
+	base_version=$${latest_tag#v}; \
+	major=$${base_version%%.*}; \
+	rest=$${base_version#*.}; \
+	minor=$${rest%%.*}; \
+	patch=$${rest#*.}; \
+	patch=$${patch%%.*}; \
+	patch=$${patch%%[!0-9]*}; \
+	patch=$$((patch + 1)); \
+	base_version="$$major.$$minor.$$patch"; \
+	timestamp=$$(date -u +%Y%m%d%H%M%S); \
+	provider_version="$$base_version-$$timestamp"; \
+	echo "ProviderVersion=$$provider_version"; \
+	FANSFORYOU_DEV_MODE=true go run -ldflags "-X github.com/fansforyou/porn-metadata-provider/internal/provider.ProviderVersion=$$provider_version" ./cmd/server
