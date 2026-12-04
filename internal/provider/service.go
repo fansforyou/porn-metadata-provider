@@ -234,14 +234,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 
 	// Fetch only the upstream page the caller needs. Over-fetching a page
 	// window would exceed PornDB's per_page limit for deep pages.
-	limit := 1
-	page := 0
-	skip := 0
-	if manual {
-		limit = paging.Size
-		page = paging.Start/paging.Size + 1
-		skip = paging.Start % paging.Size
-	}
+	limit, page, skip := upstreamPage(manual, paging)
 	s.logger.Debug("plex match searching",
 		"query", query,
 		"year", year,
@@ -267,12 +260,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 
 	// Drop the leading items the caller already paged past within this
 	// upstream page before filtering unusable scenes.
-	switch {
-	case skip >= len(result.Scenes):
-		result.Scenes = nil
-	case skip > 0:
-		result.Scenes = result.Scenes[skip:]
-	}
+	result.Scenes = applySkip(result.Scenes, skip)
 
 	scenes := validScenes(result.Scenes)
 	s.logger.Debug("plex match search results",
@@ -287,16 +275,41 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 		return empty, nil
 	}
 
+	return s.buildMatchPage(manual, paging, scenes, result.Total), nil
+}
+
+// upstreamPage returns the source fetch parameters for a match page.
+func upstreamPage(manual bool, paging plex.Paging) (limit, page, skip int) {
+	if !manual {
+		return 1, 0, 0
+	}
+
+	return paging.Size, paging.Start/paging.Size + 1, paging.Start % paging.Size
+}
+
+// applySkip drops the first skip items from a fetched page.
+func applySkip(scenes []scene.Scene, skip int) []scene.Scene {
+	if skip <= 0 {
+		return scenes
+	}
+	if skip >= len(scenes) {
+		return nil
+	}
+
+	return scenes[skip:]
+}
+
+func (s *Service) buildMatchPage(manual bool, paging plex.Paging, scenes []scene.Scene, total int) plex.MediaContainer {
 	// The upstream page is already offset; page the fetched window from zero
 	// but report the global offset back to Plex.
 	localPaging := paging
 	localPaging.Start = 0
-	mc = s.matchPage(scene.SearchResult{Scenes: scenes, Total: result.Total}, manual, localPaging)
+	mc := s.matchPage(scene.SearchResult{Scenes: scenes, Total: total}, manual, localPaging)
 	if manual {
-		mc.Offset = clampOffset(paging.Start, result.Total)
+		mc.Offset = clampOffset(paging.Start, total)
 	}
 
-	return mc, nil
+	return mc
 }
 
 // clampOffset returns the response offset, clamped to a known total so an

@@ -42,6 +42,21 @@ func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *Por
 
 var _ = Describe("PornDBSource", func() {
 	Describe("SearchScenes", func() {
+		It("caps per_page and forwards the page", func() {
+			var gotPerPage, gotPage string
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
+				gotPerPage = r.URL.Query().Get("per_page")
+				gotPage = r.URL.Query().Get("page")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data": [], "meta": {"total": 0}}`))
+			})
+
+			_, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "x", Limit: 1000, Page: 7})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gotPerPage).To(Equal("25"))
+			Expect(gotPage).To(Equal("7"))
+		})
+
 		It("maps a full scene response", func() {
 			var gotAuth, gotQ, gotPath string
 			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {

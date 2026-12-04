@@ -1,8 +1,10 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -48,6 +50,7 @@ type fakeSource struct {
 	err        error
 	lastQuery  scene.SearchQuery
 	queries    []scene.SearchQuery
+	total      int
 	gotID      string
 	byID       *scene.Scene
 	idFound    bool
@@ -88,7 +91,12 @@ func (f *fakeSource) SearchScenes(_ context.Context, q scene.SearchQuery) (scene
 		return scene.SearchResult{}, false, nil
 	}
 
-	return scene.SearchResult{Scenes: f.scenes, Total: len(f.scenes)}, true, nil
+	total := len(f.scenes)
+	if f.total > 0 {
+		total = f.total
+	}
+
+	return scene.SearchResult{Scenes: f.scenes, Total: total}, true, nil
 }
 
 func (f *fakeSource) GetSceneByID(_ context.Context, id string) (scene.Scene, bool, error) {
@@ -204,6 +212,12 @@ var _ = Describe("SceneToPlexMetadata", func() {
 		It("does not invent external guids", func() {
 			for _, g := range md.GuidArray {
 				Expect(g.ID).NotTo(HavePrefix("porndb://external/"))
+			}
+		})
+
+		It("emits only provider-scoped and external guids", func() {
+			for _, g := range md.GuidArray {
+				Expect(g.ID).NotTo(HavePrefix("porndb://scene/"))
 			}
 		})
 	})
@@ -333,6 +347,20 @@ var _ = Describe("Match", func() {
 			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1}, plex.Paging{})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(mc.Size).To(BeZero())
+		})
+	})
+
+	Context("when scenes have unusable ids", func() {
+		BeforeEach(func() {
+			// A non-empty GUID that sanitizes to an empty ratingKey is dropped.
+			source = &fakeSource{found: true, scenes: []scene.Scene{{GUID: "!!!", Title: "x"}}}
+		})
+
+		It("returns an empty container", func() {
+			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mc.Size).To(BeZero())
+			Expect(mc.Metadata).To(BeEmpty())
 		})
 	})
 
@@ -520,6 +548,33 @@ var _ = Describe("Match", func() {
 			Expect(mc.Offset).To(Equal(4))
 			Expect(mc.Size).To(BeNumerically("==", 2))
 			Expect(mc.TotalSize).To(Equal(4))
+		})
+
+		Context("for a deep manual page", func() {
+			var src *fakeSource
+
+			BeforeEach(func() {
+				src = &fakeSource{
+					found:  true,
+					total:  100,
+					scenes: []scene.Scene{{GUID: "1"}, {GUID: "2"}, {GUID: "3"}, {GUID: "4"}},
+				}
+				source = src
+			})
+
+			It("requests that upstream page instead of over-fetching a window", func() {
+				mc, err := svc.Match(
+					context.Background(),
+					plex.MatchRequest{Type: 1, Title: "x", Manual: 1},
+					plex.Paging{Start: 40, Size: 20},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(src.queries).To(HaveLen(1))
+				Expect(src.queries[0].Page).To(Equal(3))
+				Expect(src.queries[0].Limit).To(Equal(20))
+				Expect(mc.Offset).To(Equal(40))
+				Expect(mc.TotalSize).To(Equal(100))
+			})
 		})
 	})
 
@@ -808,6 +863,16 @@ var _ = Describe("HTTP handler", func() {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/library/metadata/missing", nil))
 			Expect(rec.Code).To(Equal(http.StatusNotFound))
+		})
+
+		It("does not log not-found at warn level", func() {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			handler := NewHTTPHandler([]*Service{newTestService(&fakeSource{})}, logger)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test/library/metadata/missing", nil))
+			Expect(rec.Code).To(Equal(http.StatusNotFound))
+			Expect(buf.String()).NotTo(ContainSubstring("level=WARN"))
 		})
 	})
 
