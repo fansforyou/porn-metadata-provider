@@ -950,6 +950,20 @@ var _ = Describe("redactedRequestURI", func() {
 	})
 })
 
+var _ = Describe("requestLogging", func() {
+	It("keeps routine requests quiet at info level", func() {
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		handler := requestLogging(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}), logger)
+
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/test", nil))
+
+		Expect(buf.String()).To(BeEmpty())
+	})
+})
+
 // trackingBody records Close and serves reads from an underlying reader.
 type trackingBody struct {
 	reader io.Reader

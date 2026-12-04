@@ -224,16 +224,14 @@ func requestLogging(next http.Handler, logger *slog.Logger) http.Handler {
 	})
 }
 
-// logIncomingRequest logs the request line and, at debug level, its headers
-// and (for match requests) its body.
+// logIncomingRequest logs the request line, headers and (for match requests)
+// its body, all at debug level. Per-request logging stays at debug so routine
+// metadata polling does not flood the logs.
 func logIncomingRequest(logger *slog.Logger, r *http.Request) {
-	if logger == nil {
+	if logger == nil || !logger.Enabled(r.Context(), slog.LevelDebug) {
 		return
 	}
-	logger.Info("incoming request", "method", r.Method, "uri", redactedRequestURI(r))
-	if !logger.Enabled(r.Context(), slog.LevelDebug) {
-		return
-	}
+	logger.Debug("incoming request", "method", r.Method, "uri", redactedRequestURI(r))
 	logger.Debug("incoming request headers",
 		"content_type", r.Header.Get("Content-Type"),
 		"user_agent", r.Header.Get("User-Agent"),
