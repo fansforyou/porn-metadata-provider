@@ -21,6 +21,11 @@ import (
 type Route struct {
 	Name   string
 	Source provider.SceneSource
+
+	// MatchClassifier explicitly supplies match classification. When nil, the
+	// router uses Source if it implements provider.MatchClassifier. A source
+	// that implements both can be passed once for Source and reused here.
+	MatchClassifier provider.MatchClassifier
 }
 
 // Source is a SceneSource that delegates to one of several routes.
@@ -160,7 +165,7 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 // after no classifier accepts do catch-all sources get a turn.
 func (s *Source) routeFor(q scene.SearchQuery) (Route, bool) {
 	for _, route := range s.routes {
-		classifier, ok := route.Source.(provider.MatchClassifier)
+		classifier, ok := matcherFor(route)
 		if !ok {
 			continue
 		}
@@ -170,7 +175,7 @@ func (s *Source) routeFor(q scene.SearchQuery) (Route, bool) {
 	}
 
 	for _, route := range s.routes {
-		if _, ok := route.Source.(provider.MatchClassifier); ok {
+		if _, ok := matcherFor(route); ok {
 			continue
 		}
 
@@ -178,6 +183,17 @@ func (s *Source) routeFor(q scene.SearchQuery) (Route, bool) {
 	}
 
 	return Route{}, false
+}
+
+func matcherFor(route Route) (provider.MatchClassifier, bool) {
+	if route.MatchClassifier != nil {
+		return route.MatchClassifier, true
+	}
+	if classifier, ok := route.Source.(provider.MatchClassifier); ok {
+		return classifier, true
+	}
+
+	return nil, false
 }
 
 func (s *Source) parseRatingKey(id string) (Route, string, bool) {

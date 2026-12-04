@@ -140,9 +140,9 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client) ([]
 	// Combined provider: keep individual providers mounted, but expose one
 	// Plex-facing provider that routes each file to exactly one source.
 	routerSource, err := router.NewSource(logger,
-		router.Route{Name: "onlyfans", Source: onlyfansSource},
-		router.Route{Name: "pmvhaven", Source: pmvhavenSource},
-		router.Route{Name: "porndb", Source: pornDBSource},
+		router.Route{Name: "onlyfans", Source: onlyfansSource, MatchClassifier: onlyfansSource},
+		router.Route{Name: "pmvhaven", Source: pmvhavenSource, MatchClassifier: pmvhavenSource},
+		router.Route{Name: "porndb", Source: pornDBSource, MatchClassifier: pornDBSource},
 	)
 	if err != nil {
 		closePerformerCache()
