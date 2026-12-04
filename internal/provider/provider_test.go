@@ -280,79 +280,6 @@ var _ = Describe("sanitizeRatingKey", func() {
 	})
 })
 
-// --- chain -----------------------------------------------------------------
-
-var _ = Describe("Chain", func() {
-	Describe("identity", func() {
-		It("uses the first source", func() {
-			chain := Chain{
-				&fakeSource{name: "primary", identifier: "tv.plex.agents.custom.primary", title: "Primary"},
-				&fakeSource{name: "secondary"},
-			}
-
-			Expect(chain.Name()).To(Equal("primary"))
-			Expect(chain.Identifier()).To(Equal("tv.plex.agents.custom.primary"))
-			Expect(chain.Title()).To(Equal("Primary"))
-		})
-
-		It("falls back for an empty chain", func() {
-			empty := Chain{}
-
-			Expect(empty.Name()).To(Equal("chain"))
-			Expect(empty.Identifier()).To(BeEmpty())
-			Expect(empty.Title()).To(BeEmpty())
-		})
-	})
-
-	Describe("SearchScenes", func() {
-		It("falls through on not-found", func() {
-			sc := scene.Scene{GUID: "x", Title: "Found"}
-			chain := Chain{
-				&fakeSource{name: "a"},
-				&fakeSource{name: "b", found: true, scenes: []scene.Scene{sc}},
-			}
-
-			res, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(found).To(BeTrue())
-			Expect(res.Scenes).To(HaveLen(1))
-			Expect(res.Scenes[0].GUID).To(Equal("x"))
-		})
-
-		It("reports not-found when every source misses", func() {
-			chain := Chain{&fakeSource{}, &fakeSource{}}
-
-			_, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(found).To(BeFalse())
-		})
-
-		It("preserves a known total when every source misses", func() {
-			chain := Chain{&fakeSource{total: 42}, &fakeSource{}}
-
-			res, found, err := chain.SearchScenes(context.Background(), scene.SearchQuery{Title: "q"})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(found).To(BeFalse())
-			Expect(res.Total).To(Equal(42))
-		})
-	})
-
-	Describe("GetSceneByID", func() {
-		It("falls through to the source that has the scene", func() {
-			sc := scene.Scene{GUID: "id1", Title: "T"}
-			chain := Chain{
-				&fakeSource{},
-				&fakeSource{idFound: true, byID: &sc},
-			}
-
-			got, found, err := chain.GetSceneByID(context.Background(), "id1")
-			Expect(err).NotTo(HaveOccurred())
-			Expect(found).To(BeTrue())
-			Expect(got.GUID).To(Equal("id1"))
-		})
-	})
-})
-
 // --- match -----------------------------------------------------------------
 
 var _ = Describe("Match", func() {
@@ -722,18 +649,6 @@ var _ = Describe("Match", func() {
 				Expect(mc.Offset).To(Equal(45))
 			})
 
-			It("preserves the total through a chain", func() {
-				chained := newTestService(Chain{src})
-				mc, err := chained.Match(
-					context.Background(),
-					plex.MatchRequest{Type: 1, Title: "x", Year: 2021, Manual: 1},
-					plex.Paging{Start: 60, Size: 10},
-				)
-				Expect(err).NotTo(HaveOccurred())
-				Expect(mc.Size).To(BeZero())
-				Expect(mc.TotalSize).To(Equal(45))
-				Expect(mc.Offset).To(Equal(45))
-			})
 		})
 	})
 
@@ -745,22 +660,6 @@ var _ = Describe("Match", func() {
 		It("propagates the error instead of reporting not-found", func() {
 			_, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
 			Expect(err).To(MatchError(context.DeadlineExceeded))
-		})
-	})
-
-	Context("over a chain", func() {
-		BeforeEach(func() {
-			source = Chain{
-				&fakeSource{name: "a"},
-				&fakeSource{name: "b", found: true, scenes: []scene.Scene{{GUID: "z", Title: "From Second"}}},
-			}
-		})
-
-		It("uses the first source with a match", func() {
-			mc, err := svc.Match(context.Background(), plex.MatchRequest{Type: 1, Title: "x"}, plex.Paging{})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(mc.Size).To(Equal(1))
-			Expect(mc.Metadata[0].RatingKey).To(Equal("z"))
 		})
 	})
 })

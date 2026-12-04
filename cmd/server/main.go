@@ -52,12 +52,8 @@ func main() {
 
 	// Declare the providers to serve. Each source supplies its own Plex
 	// identifier and title, and is mounted at /<source name>; add more sources
-	// here to expose more providers on the same listener. Wrapping a source in
-	// a Chain lets additional backends back the same provider (first match
-	// wins, not-found falls through).
-	sources := []provider.SceneSource{
-		provider.Chain{source},
-	}
+	// here to expose more providers on the same listener.
+	sources := []provider.SceneSource{source}
 	services := make([]*provider.Service, 0, len(sources))
 	for _, src := range sources {
 		services = append(services, provider.NewService(src, provider.WithLogger(logger)))
