@@ -272,7 +272,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 	result, found, effectiveQ, err := s.searchWithFallback(ctx, scene.SearchQuery{
 		Title:    query,
 		Year:     year,
-		Filename: req.Filename,
+		Filename: matchFilename(req),
 		Guid:     req.Guid,
 		Limit:    limit,
 		Page:     page,
@@ -500,6 +500,22 @@ func normalizePaging(p plex.Paging, defaultSize int) plex.Paging {
 	}
 
 	return p
+}
+
+// matchFilename preserves a raw path for provider classification. Plex may
+// send an empty filename but a title like `PMVs\Artist\Scene`, and
+// matchQuery strips directories for searching. Keep the raw path for sources
+// that need folder context while leaving the search title clean.
+func matchFilename(req plex.MatchRequest) string {
+	if strings.TrimSpace(req.Filename) != "" {
+		return req.Filename
+	}
+	title := strings.TrimSpace(req.Title)
+	if strings.ContainsAny(title, `/\`) {
+		return title
+	}
+
+	return ""
 }
 
 func matchQuery(req plex.MatchRequest) string {

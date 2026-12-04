@@ -666,6 +666,20 @@ var _ = Describe("ParsePaging", func() {
 	)
 })
 
+var _ = Describe("matchFilename", func() {
+	It("prefers an explicit filename", func() {
+		Expect(matchFilename(plex.MatchRequest{Filename: `/real/file.mp4`, Title: `PMVs\Artist\Other`})).To(Equal(`/real/file.mp4`))
+	})
+
+	It("keeps a raw PMV path from title when filename is empty", func() {
+		Expect(matchFilename(plex.MatchRequest{Title: `PMVs\Nideroi\Nideroi - 2026-11-23 - Breathtaking`})).To(Equal(`PMVs\Nideroi\Nideroi - 2026-11-23 - Breathtaking`))
+	})
+
+	It("does not treat a plain title as a filename", func() {
+		Expect(matchFilename(plex.MatchRequest{Title: "Nideroi Breathtaking"})).To(BeEmpty())
+	})
+})
+
 var _ = Describe("matchQuery", func() {
 	DescribeTable("adds artist names from file paths",
 		func(req plex.MatchRequest, want string) {
