@@ -113,7 +113,7 @@ This provider implements only the `metadata` and `match` features. It does not
 provide a content catalog or the global `search` feature, so Plex's main search
 box will not return PornDB scenes; use Fix Match/Match to find them.
 
-See `docs/MediaProvider.md`, `docs/Metadata.md`, and the
+See the
 [Plex Metadata Providers documentation](https://developer.plex.tv/pms/#section/API-Info/Metadata-Providers)
 for the Plex Media Provider specification this implements.
 
