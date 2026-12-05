@@ -102,7 +102,7 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client) ([]
 		return nil, noopClose, fmt.Errorf("failed to construct PornDB source: %w", err)
 	}
 
-	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient)
+	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient, pornDBSource.PerformerResolver())
 	if err != nil {
 		closePerformerCache()
 
@@ -251,8 +251,8 @@ func newPornDBSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (
 	return porndb.NewSource(logger, oapiClient, performerResolver), cachingPerformerLookup.Close, nil
 }
 
-func newPMVHavenSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*pmvhaven.Source, error) {
-	source, err := pmvhaven.NewSource(logger, cfg.PMVHavenBaseURL, httpClient, httpTimeout)
+func newPMVHavenSource(cfg Config, logger *slog.Logger, httpClient *http.Client, performerResolver porndb.PerformerResolver) (*pmvhaven.Source, error) {
+	source, err := pmvhaven.NewSource(logger, cfg.PMVHavenBaseURL, httpClient, httpTimeout, performerResolver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct PMVHaven source: %w", err)
 	}

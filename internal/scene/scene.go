@@ -77,6 +77,8 @@ type Performer struct {
 type Person struct {
 	// Name is the credited person's display name.
 	Name string
+	// FaceURL is a face/headshot or profile picture for the credited person, if any.
+	FaceURL *url.URL
 }
 
 // Site is a studio / site / network.

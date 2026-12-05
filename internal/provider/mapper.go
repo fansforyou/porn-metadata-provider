@@ -158,10 +158,15 @@ func performerThumbSource(face, thumbnail, image string) string {
 
 func applyDirectors(md *plex.Metadata, directors []scene.Person) {
 	for _, d := range directors {
-		if d.Name == "" {
+		name := strings.TrimSpace(d.Name)
+		if name == "" {
 			continue
 		}
-		md.Director = append(md.Director, plex.Person{Tag: d.Name, Role: "Director"})
+		md.Director = append(md.Director, plex.Person{
+			Tag:   name,
+			Thumb: urlValue(d.FaceURL),
+			Role:  "Director",
+		})
 	}
 }
 

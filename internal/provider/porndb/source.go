@@ -28,6 +28,12 @@ func NewSource(logger *slog.Logger, client *openapi.Client, performerResolver Pe
 	return &Source{client: client, logger: logger, performerResolver: performerResolver}
 }
 
+// PerformerResolver returns the source's performer resolver so other metadata
+// sources can share the same PornDB lookup and cache.
+func (s *Source) PerformerResolver() PerformerResolver {
+	return s.performerResolver
+}
+
 // CanMatch implements provider.MatchClassifier. PornDB is the catch-all for
 // ordinary scenes, but it opts out of OnlyFans files and PMV-folder files
 // that a more specific provider should handle.

@@ -156,7 +156,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 				Site:          &scene.Site{Name: "Naughty Office"},
 				Tags:          []string{"Brunette", "Office"},
 				Performers:    []scene.Performer{{Name: "Silvia Saige", FaceURL: mustURL("https://example/face.jpg")}},
-				Directors:     []scene.Person{{Name: "Some Director"}},
+				Directors:     []scene.Person{{Name: "Some Director", FaceURL: mustURL("https://example/director-face.jpg")}},
 			}
 			md = SceneToPlexMetadata(sc, testIdentifier, slog.Default())
 		})
@@ -199,6 +199,7 @@ var _ = Describe("SceneToPlexMetadata", func() {
 			Expect(md.Role[0].Tag).To(Equal("Silvia Saige"))
 			Expect(md.Director).To(HaveLen(1))
 			Expect(md.Director[0].Tag).To(Equal("Some Director"))
+			Expect(md.Director[0].Thumb).To(Equal("https://example/director-face.jpg"))
 		})
 
 		It("marks the item as adult with an XXX rating", func() {
