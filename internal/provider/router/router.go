@@ -28,6 +28,15 @@ type Route struct {
 	MatchClassifier provider.MatchClassifier
 }
 
+// NewRoute creates a new Route.
+func NewRoute(name string, source provider.SceneSource, matchClassifier provider.MatchClassifier) Route {
+	return Route{
+		Name:            name,
+		Source:          source,
+		MatchClassifier: matchClassifier,
+	}
+}
+
 // Source is a SceneSource that delegates to one of several routes.
 //
 // Rating keys returned by SearchScenes are prefixed with the route name, so

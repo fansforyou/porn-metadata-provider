@@ -289,6 +289,7 @@ missing `.env` is allowed (useful when running in a container).
 | `PORT` | `3000` | HTTP listen port. |
 | `FANSFORYOU_DEBUG` | `false` | Enable verbose debug logging. Logs incoming Plex match requests (including request bodies) and provider match queries/results. Only `true` and `false` are supported. |
 | `FANSFORYOU_DEV_MODE` | `false` | Runs the provider as a development instance so that a single Plex instance can point to both the released provider and a development instance |
+| `FANSFORYOU_PROVIDERS` | _(none)_ | A comma-delimited list of providers that controls what providers are active; an empty value or no value being provided enables all providers. Valid values are `porndb`, `pmvhaven`, and `onlyfans` |
 
 ## Try it
 
