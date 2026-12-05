@@ -224,6 +224,19 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		logger.Info("PornDB is not enabled as a provider")
 	}
 
+	combinedProvider, err := buildCombinedProvider(routes, cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	services = append(services, combinedProvider)
+
+	return services, nil
+}
+
+// buildCombinedProvider builds the combined router provider that exposes one
+// Plex-facing provider routing each file to exactly one source.
+func buildCombinedProvider(routes []router.Route, cfg Config, logger *slog.Logger) (*provider.Service, error) {
 	if len(routes) == 0 {
 		return nil, errors.New("all providers disabled; please enable at least one provider")
 	}
@@ -242,9 +255,7 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		return nil, fmt.Errorf("failed to construct combined provider service: %w", err)
 	}
 
-	services = append(services, combinedProvider)
-
-	return services, nil
+	return combinedProvider, nil
 }
 
 // newProviderService builds one Plex-facing provider from a scene source.
