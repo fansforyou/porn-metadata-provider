@@ -726,32 +726,102 @@ func containsFold(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
 
-// searchWithFallback runs a scene search, retrying once without a year on the
-// first page. It returns the query that produced the result so a caller can
+// searchWithFallback runs a scene search, retrying without a year on the first
+// page and then with just the scene title (dropping a leading artist) on the
+// same source. It returns the query that produced the result so a caller can
 // fetch the matching next page. A year filter can over-constrain PornDB.
 func (s *Service) searchWithFallback(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, scene.SearchQuery, error) {
 	res, found, err := s.source.SearchScenes(ctx, q)
 	if err != nil {
 		return scene.SearchResult{}, false, q, err
 	}
-	if found {
-		return res, true, q, nil
+	if !matchNoResult(found, res) {
+		return res, found, q, nil
 	}
 
 	// Retry without a year restriction, which can over-constrain PornDB. Only
 	// the first page can justify changing the result set; deep pages must not
-	// silently fall back to a different query. A known total means the page is
-	// merely empty, not that the query found nothing.
-	if q.Year > 0 && q.Page <= 1 && res.Total == 0 {
-		s.logger.Debug("plex match retrying without year", "query", q.Title, "year", q.Year)
-		q.Year = 0
-
-		res, found, err = s.source.SearchScenes(ctx, q)
-
-		return res, found, q, err
+	// silently fall back to a different query.
+	currentQ := q
+	if q.Year > 0 && q.Page <= 1 {
+		res, found, currentQ, err = s.searchWithoutYear(ctx, currentQ)
+		if err != nil {
+			return scene.SearchResult{}, false, currentQ, err
+		}
+		if !matchNoResult(found, res) {
+			return res, found, currentQ, nil
+		}
 	}
 
-	return res, false, q, nil
+	// If artist + title didn't match, retry with just the scene title on the
+	// same source. Keep filename, raw path, source hint, paging, and (possibly
+	// cleared) year so scene source fidelity is preserved.
+	if titleOnly := titleOnlyQuery(q); titleOnly != "" && !strings.EqualFold(titleOnly, currentQ.Title) {
+		retry := currentQ
+		retry.Title = titleOnly
+		s.logger.Debug("plex match retrying with title only", "query", currentQ.Title, "title_only", titleOnly, "source", currentQ.SourceHint)
+
+		res, found, err = s.source.SearchScenes(ctx, retry)
+
+		return res, found, retry, err
+	}
+
+	return res, found, currentQ, nil
+}
+
+func matchNoResult(found bool, res scene.SearchResult) bool {
+	return !found && noMatch(res)
+}
+
+func (s *Service) searchWithoutYear(ctx context.Context, currentQ scene.SearchQuery) (scene.SearchResult, bool, scene.SearchQuery, error) {
+	s.logger.Debug("plex match retrying without year", "query", currentQ.Title, "year", currentQ.Year)
+	currentQ.Year = 0
+
+	res, found, err := s.source.SearchScenes(ctx, currentQ)
+
+	return res, found, currentQ, err
+}
+
+func noMatch(res scene.SearchResult) bool {
+	return len(res.Scenes) == 0 && res.Total == 0
+}
+
+// titleOnlyQuery returns a scene title without a leading artist name. It
+// accepts already-clean match queries as well as raw artist/title names.
+func titleOnlyQuery(q scene.SearchQuery) string {
+	title := strings.TrimSpace(titleFromFilename(q.Title))
+	if title == "" {
+		return ""
+	}
+
+	artist := artistFromFilename(q.Filename)
+	if artist == "" {
+		artist = artistFromFilename(q.Title)
+	}
+	if artist != "" {
+		title = removeArtistPrefix(title, artist)
+	}
+
+	return strings.TrimSpace(title)
+}
+
+func removeArtistPrefix(title, artist string) string {
+	title = strings.TrimSpace(title)
+	artist = strings.TrimSpace(artist)
+	if artist == "" || len(title) < len(artist) {
+		return title
+	}
+	if !strings.EqualFold(title[:len(artist)], artist) {
+		return title
+	}
+
+	rest := strings.TrimSpace(title[len(artist):])
+	rest = strings.TrimSpace(strings.TrimPrefix(rest, "-"))
+	if rest == "" {
+		return title
+	}
+
+	return rest
 }
 
 func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, match bool) plex.MediaContainer {

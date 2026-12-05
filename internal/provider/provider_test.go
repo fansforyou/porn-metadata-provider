@@ -645,6 +645,28 @@ var _ = Describe("Match", func() {
 	})
 })
 
+var _ = Describe("searchWithFallback", func() {
+	It("retries artist + title with title only on the same source", func() {
+		source := &fakeSource{found: false, total: 0}
+		svc := newTestService(source)
+		q := scene.SearchQuery{
+			Title:      "Maddy2000pmv Porn Perfection",
+			Filename:   `PMVs\Maddy2000pmv\Maddy2000pmv Porn Perfection`,
+			SourceHint: "pmvhaven",
+			Page:       1,
+		}
+
+		_, found, _, err := svc.searchWithFallback(context.Background(), q)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+		Expect(source.queries).To(HaveLen(2))
+		Expect(source.queries[0].Title).To(Equal("Maddy2000pmv Porn Perfection"))
+		Expect(source.queries[1].Title).To(Equal("Porn Perfection"))
+		Expect(source.queries[1].SourceHint).To(Equal("pmvhaven"))
+		Expect(source.queries[1].Filename).To(Equal(q.Filename))
+	})
+})
+
 // --- paging ----------------------------------------------------------------
 
 var _ = Describe("ParsePaging", func() {
