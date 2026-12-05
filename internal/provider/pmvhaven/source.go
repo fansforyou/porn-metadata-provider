@@ -11,11 +11,14 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	pmpht "github.com/fansforyou/porn-metadata-provider/internal/http"
 	pmpoht "github.com/fansforyou/porn-metadata-provider/internal/ogen/http"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 	pmpurl "github.com/fansforyou/porn-metadata-provider/internal/url"
 )
@@ -35,14 +38,17 @@ var idPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
 
 // Source is a SceneSource backed by PMVHaven's undocumented JSON API.
 type Source struct {
-	baseURL *url.URL
-	client  pmpht.Doer
-	logger  *slog.Logger
+	baseURL           *url.URL
+	client            pmpht.Doer
+	logger            *slog.Logger
+	performerResolver porndb.PerformerResolver
 }
 
 // NewSource constructs a PMVHaven source. baseURL is the site origin, not the
-// /api/videos path. A nil httpClient uses http.DefaultClient.
-func NewSource(logger *slog.Logger, baseURL string, httpClient pmpht.Doer, httpTimeout time.Duration) (*Source, error) {
+// /api/videos path. A nil httpClient uses http.DefaultClient. An optional
+// PornDB performer resolver enriches performers; production uses PornDB's
+// caching performer lookup.
+func NewSource(logger *slog.Logger, baseURL string, httpClient pmpht.Doer, httpTimeout time.Duration, performerResolvers ...porndb.PerformerResolver) (*Source, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -64,10 +70,16 @@ func NewSource(logger *slog.Logger, baseURL string, httpClient pmpht.Doer, httpT
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
 
+	var performerResolver porndb.PerformerResolver
+	if len(performerResolvers) > 0 {
+		performerResolver = performerResolvers[0]
+	}
+
 	return &Source{
-		baseURL: parsed,
-		client:  pmpoht.GuardedHTTPClient(httpClient, httpTimeout),
-		logger:  logger,
+		baseURL:           parsed,
+		client:            pmpoht.GuardedHTTPClient(httpClient, httpTimeout),
+		logger:            logger,
+		performerResolver: performerResolver,
 	}, nil
 }
 
@@ -104,7 +116,7 @@ func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.S
 		return scene.SearchResult{}, false, errors.New("PMVHaven search returned success=false")
 	}
 
-	out := s.mapSearchResponse(resp)
+	out := s.mapSearchResponse(ctx, resp)
 	found := len(out.Scenes) > 0
 	s.logger.Debug("pmvhaven: search results",
 		"q", title,
@@ -144,7 +156,7 @@ func searchQuery(title string, limit, page int) url.Values {
 	return query
 }
 
-func (s *Source) mapSearchResponse(resp searchResponse) scene.SearchResult {
+func (s *Source) mapSearchResponse(ctx context.Context, resp searchResponse) scene.SearchResult {
 	videos := resp.Videos
 	if len(videos) == 0 {
 		videos = resp.Data
@@ -156,7 +168,7 @@ func (s *Source) mapSearchResponse(resp searchResponse) scene.SearchResult {
 	}
 	dropped := 0
 	for i := range videos {
-		sc := s.mapVideo(videos[i])
+		sc := s.mapVideo(ctx, videos[i])
 		if sc.GUID == "" {
 			dropped++
 			s.logger.Debug("pmvhaven: dropping scene with missing or invalid id", "title", sc.Title, "index", i)
@@ -209,7 +221,7 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 		return scene.Scene{}, false, errors.New("PMVHaven scene returned success=false")
 	}
 
-	sc := s.mapVideo(resp.Data)
+	sc := s.mapVideo(ctx, resp.Data)
 	if sc.GUID == "" {
 		s.logger.Debug("pmvhaven: scene has missing or invalid id; dropping", "identifier", id, "title", sc.Title)
 
@@ -279,16 +291,17 @@ func (s *Source) getJSON(ctx context.Context, endpoint string, query url.Values,
 	return false, nil
 }
 
-func (s *Source) mapVideo(v video) scene.Scene {
+func (s *Source) mapVideo(ctx context.Context, v video) scene.Scene {
 	id := strings.ToLower(strings.TrimSpace(v.ID))
 	sc := scene.Scene{
 		Title:        strings.TrimSpace(v.Title),
 		Description:  stringPtr(v.Description),
 		PosterURL:    pmpurl.URLPtr(v.ThumbnailURL),
-		Performers:   make([]scene.Performer, 0, len(v.StarsTags)),
-		Tags:         make([]string, 0, len(v.Tags)),
+		Performers:   s.resolvePerformers(ctx, v.StarsTags),
+		Tags:         make([]string, 0, len(v.Tags)+1),
 		Site:         nil,
 		ExternalGUID: nil,
+		Directors:    make([]scene.Person, 0, 1),
 	}
 
 	if idPattern.MatchString(id) {
@@ -298,6 +311,10 @@ func (s *Source) mapVideo(v video) scene.Scene {
 	}
 	if uploader := strings.TrimSpace(v.UploaderUsername); uploader != "" {
 		sc.Site = &scene.Site{Name: uploader}
+		sc.Directors = append(sc.Directors, scene.Person{
+			Name:    uploader,
+			FaceURL: pmpurl.URLPtr(v.UploaderAvatarURL),
+		})
 	}
 	if date, ok := parseTime(v.UploadDate); ok {
 		sc.Date = &date
@@ -306,18 +323,7 @@ func (s *Source) mapVideo(v video) scene.Scene {
 		d := time.Duration(*v.DurationSeconds * float64(time.Second))
 		sc.Duration = &d
 	}
-	for _, tag := range v.Tags {
-		tag = strings.TrimSpace(tag)
-		if tag != "" {
-			sc.Tags = append(sc.Tags, tag)
-		}
-	}
-	for _, name := range v.StarsTags {
-		name = strings.TrimSpace(name)
-		if name != "" {
-			sc.Performers = append(sc.Performers, scene.Performer{Name: name})
-		}
-	}
+	sc.Tags = pmvTags(v.Tags)
 
 	s.logger.Debug("pmvhaven: mapped scene",
 		"id", sc.GUID,
@@ -332,6 +338,118 @@ func (s *Source) mapVideo(v video) scene.Scene {
 	)
 
 	return sc
+}
+
+func (s *Source) resolvePerformers(ctx context.Context, names []string) []scene.Performer {
+	normalized := normalizedPerformerNames(names)
+	out := make([]scene.Performer, len(normalized))
+	for i, name := range normalized {
+		out[i] = scene.Performer{Name: name}
+	}
+	if s.performerResolver == nil || len(normalized) == 0 {
+		return out
+	}
+
+	var wg sync.WaitGroup
+	for i, name := range normalized {
+		wg.Add(1)
+		go func(i int, name string) {
+			defer wg.Done()
+
+			resolved, ok, err := s.performerResolver.ResolvePerformer(ctx, performerResource(name))
+			if err != nil {
+				s.logger.Debug("pmvhaven: PornDB performer lookup failed; keeping PMVHaven performer",
+					"name", name, "err", err)
+
+				return
+			}
+			if !ok {
+				s.logger.Debug("pmvhaven: PornDB performer not found; keeping PMVHaven performer", "name", name)
+
+				return
+			}
+			if strings.TrimSpace(resolved.Name) == "" {
+				resolved.Name = name
+			}
+			out[i] = resolved
+		}(i, name)
+	}
+	wg.Wait()
+
+	return out
+}
+
+// normalizedPerformerNames trims and deduplicates names while preserving order.
+func normalizedPerformerNames(names []string) []string {
+	out := make([]string, 0, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, name)
+	}
+
+	return out
+}
+
+func performerResource(name string) openapi.PerformerResource {
+	return openapi.PerformerResource{
+		Name:     openapi.NewOptString(name),
+		FullName: openapi.NewOptString(name),
+		Slug:     openapi.NewOptString(performerSlug(name)),
+	}
+}
+
+func performerSlug(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	var out strings.Builder
+	lastDash := false
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			out.WriteRune(r)
+			lastDash = false
+
+			continue
+		}
+		if out.Len() > 0 && !lastDash {
+			out.WriteByte('-')
+			lastDash = true
+		}
+	}
+
+	return strings.TrimSuffix(out.String(), "-")
+}
+
+func pmvTags(tags []string) []string {
+	out := make([]string, 0, len(tags)+1)
+	seen := make(map[string]struct{}, len(tags)+1)
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" {
+			continue
+		}
+		if strings.EqualFold(tag, "PMV") {
+			tag = "PMV"
+		}
+		key := strings.ToLower(tag)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, tag)
+	}
+	if _, ok := seen["pmv"]; !ok {
+		out = append(out, "PMV")
+	}
+
+	return out
 }
 
 func stringPtr(s string) *string {
@@ -376,13 +494,14 @@ type pagination struct {
 }
 
 type video struct {
-	ID               string   `json:"_id"`
-	Title            string   `json:"title"`
-	Description      string   `json:"description"`
-	UploadDate       string   `json:"uploadDate"`
-	DurationSeconds  *float64 `json:"durationSeconds"`
-	UploaderUsername string   `json:"uploaderUsername"`
-	Tags             []string `json:"tags"`
-	StarsTags        []string `json:"starsTags"`
-	ThumbnailURL     string   `json:"thumbnailUrl"`
+	ID                string   `json:"_id"`
+	Title             string   `json:"title"`
+	Description       string   `json:"description"`
+	UploadDate        string   `json:"uploadDate"`
+	DurationSeconds   *float64 `json:"durationSeconds"`
+	UploaderUsername  string   `json:"uploaderUsername"`
+	UploaderAvatarURL string   `json:"uploaderAvatarUrl"`
+	Tags              []string `json:"tags"`
+	StarsTags         []string `json:"starsTags"`
+	ThumbnailURL      string   `json:"thumbnailUrl"`
 }
