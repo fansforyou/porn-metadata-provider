@@ -6,10 +6,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dgraph-io/ristretto/v2"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
+	oapicache "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache"
+	oapiristretto "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache/ristretto"
 )
 
 // fakePerformerLookup counts calls and returns canned results.
@@ -28,14 +31,21 @@ func (f *fakePerformerLookup) GetPerformer(_ context.Context, _ string) (openapi
 
 var _ = Describe("CachingPerformerLookup", func() {
 	var ctx context.Context
+	var cache *ristretto.Cache[string, oapicache.CachedPerformer]
 
-	BeforeEach(func() { ctx = context.Background() })
+	BeforeEach(func() {
+		ctx = context.Background()
+
+		var err error
+		cache, err = oapiristretto.BuildPerformerCache()
+		Expect(err).ToNot(HaveOccurred())
+
+		DeferCleanup(cache.Close)
+	})
 
 	It("caches a successful lookup for repeated identifiers", func() {
 		inner := &fakePerformerLookup{performer: openapi.PerformerResource{Name: openapi.NewOptString("Kristen Scott")}, found: true}
-		c, err := NewCachingPerformerLookup(inner)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
+		c := NewCachingPerformerLookup(inner, cache)
 
 		perf1, ok1, err1 := c.GetPerformer(ctx, "kristen-scott")
 		Expect(err1).NotTo(HaveOccurred())
@@ -52,9 +62,7 @@ var _ = Describe("CachingPerformerLookup", func() {
 
 	It("caches a not-found result", func() {
 		inner := &fakePerformerLookup{found: false}
-		c, err := NewCachingPerformerLookup(inner)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
+		c := NewCachingPerformerLookup(inner, cache)
 
 		_, ok1, err1 := c.GetPerformer(ctx, "nope")
 		_, ok2, err2 := c.GetPerformer(ctx, "nope")
@@ -67,9 +75,7 @@ var _ = Describe("CachingPerformerLookup", func() {
 
 	It("does not cache errors", func() {
 		inner := &fakePerformerLookup{err: errors.New("boom")}
-		c, err := NewCachingPerformerLookup(inner)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
+		c := NewCachingPerformerLookup(inner, cache)
 
 		_, _, err1 := c.GetPerformer(ctx, "kristen-scott")
 		_, _, err2 := c.GetPerformer(ctx, "kristen-scott")
@@ -80,35 +86,16 @@ var _ = Describe("CachingPerformerLookup", func() {
 
 	It("normalizes the cache key", func() {
 		inner := &fakePerformerLookup{found: true}
-		c, err := NewCachingPerformerLookup(inner)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
+		c := NewCachingPerformerLookup(inner, cache)
 
 		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
 		_, _, _ = c.GetPerformer(ctx, "  kristen-scott  ")
 		Expect(inner.calls.Load()).To(Equal(int64(1)))
 	})
 
-	It("defaults to a 15-minute TTL", func() {
-		c, err := NewCachingPerformerLookup(&fakePerformerLookup{})
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
-		Expect(c.TTL()).To(Equal(15 * time.Minute))
-		Expect(DefaultPerformerCacheTTL).To(Equal(15 * time.Minute))
-	})
-
-	It("supports a custom TTL", func() {
-		c, err := NewCachingPerformerLookup(&fakePerformerLookup{}, WithPerformerCacheTTL(time.Second))
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
-		Expect(c.TTL()).To(Equal(time.Second))
-	})
-
 	It("expires cached entries after the TTL", func() {
 		inner := &fakePerformerLookup{found: true}
-		c, err := NewCachingPerformerLookup(inner, WithPerformerCacheTTL(40*time.Millisecond))
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
+		c := NewCachingPerformerLookup(inner, cache, WithPerformerCacheTTL(40*time.Millisecond))
 
 		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
 		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
@@ -116,18 +103,6 @@ var _ = Describe("CachingPerformerLookup", func() {
 
 		time.Sleep(80 * time.Millisecond)
 
-		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
-		Expect(inner.calls.Load()).To(Equal(int64(2)))
-	})
-
-	It("can Clear the cache", func() {
-		inner := &fakePerformerLookup{found: true}
-		c, err := NewCachingPerformerLookup(inner)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(c.Close)
-
-		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
-		c.Clear()
 		_, _, _ = c.GetPerformer(ctx, "kristen-scott")
 		Expect(inner.calls.Load()).To(Equal(int64(2)))
 	})
