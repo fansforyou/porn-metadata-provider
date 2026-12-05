@@ -96,13 +96,32 @@ func main() {
 	}
 }
 
-func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client) ([]*provider.Service, func(), error) {
-	pornDBSource, closePerformerCache, err := newPornDBSource(cfg, logger, httpClient)
-	if err != nil {
-		return nil, noopClose, fmt.Errorf("failed to construct PornDB source: %w", err)
+func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client) ([]*provider.Service, func(), error) { // The PornDB API configuration.
+	baseURL := cfg.PornDBBaseURL
+	token := cfg.PornDBAPIToken
+
+	if token == "" {
+		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
 	}
 
-	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient, pornDBSource.PerformerResolver())
+	oapiClient, err := porndb.BuildOAPIClient(httpClient, httpTimeout, baseURL, token)
+	if err != nil {
+		logger.Error("failed to construct PornDB OpenAPI client", "err", err)
+		os.Exit(1)
+	}
+
+	performerLookup := porndb.NewOpenAPIPerformerLookup(oapiClient, logger)
+	// In-memory caching of PornDB performer lookups (Ristretto, 15m TTL).
+	cachingPerformerLookup, err := porndb.NewCachingPerformerLookup(performerLookup)
+	if err != nil {
+		return nil, noopClose, fmt.Errorf("failed to construct performer lookup cache: %w", err)
+	}
+
+	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
+
+	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
+
+	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient, performerResolver)
 	if err != nil {
 		closePerformerCache()
 
@@ -220,35 +239,6 @@ func parseBool(v string) (any, error) {
 	default:
 		return nil, fmt.Errorf("invalid boolean %q", v)
 	}
-}
-
-// newPornDBSource constructs a PornDB scene source. The returned closer
-// releases the in-memory performer lookup cache and must be called on
-// shutdown.
-func newPornDBSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*porndb.Source, func(), error) {
-	// The PornDB API configuration.
-	baseURL := cfg.PornDBBaseURL
-	token := cfg.PornDBAPIToken
-
-	if token == "" {
-		logger.Warn("no PornDB API token configured (set PORNDB_API_TOKEN); requests to The PornDB will be unauthenticated")
-	}
-
-	oapiClient, err := porndb.BuildOAPIClient(httpClient, httpTimeout, baseURL, token)
-	if err != nil {
-		logger.Error("failed to construct PornDB OpenAPI client", "err", err)
-		os.Exit(1)
-	}
-
-	performerLookup := porndb.NewOpenAPIPerformerLookup(oapiClient, logger)
-	// In-memory caching of PornDB performer lookups (Ristretto, 15m TTL).
-	cachingPerformerLookup, err := porndb.NewCachingPerformerLookup(performerLookup)
-	if err != nil {
-		return nil, noopClose, fmt.Errorf("failed to construct performer lookup cache: %w", err)
-	}
-	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
-
-	return porndb.NewSource(logger, oapiClient, performerResolver), cachingPerformerLookup.Close, nil
 }
 
 func newPMVHavenSource(cfg Config, logger *slog.Logger, httpClient *http.Client, performerResolver porndb.PerformerResolver) (*pmvhaven.Source, error) {
