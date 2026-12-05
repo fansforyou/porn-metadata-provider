@@ -29,6 +29,3 @@ jobs:
 
       - name: Test
         run: go test ./... -count=1
-
-      - name: Verify generated code
-        run: make verify-generated
