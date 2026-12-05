@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"slices"
 	"syscall"
 	"time"
 
@@ -23,11 +24,22 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
 
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	oapicache "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache"
 	oapiristretto "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache/ristretto"
 )
 
 const httpTimeout = 30 * time.Second
+
+const (
+	providerOnlyFans = "onlyfans"
+	providerPMVHaven = "pmvhaven"
+	providerPornDB   = "porndb"
+
+	routeOnlyFans = providerOnlyFans
+	routePMVHaven = providerPMVHaven
+	routePornDB   = providerPornDB
+)
 
 func main() {
 	level := new(slog.LevelVar)
@@ -106,6 +118,60 @@ func main() {
 	}
 }
 
+// buildOnlyFans builds the source and service for OnlyFans. The bool is false if this provider is not enabled.
+func buildOnlyFans(cfg Config, logger *slog.Logger, httpClient *http.Client) (*onlyfans.Source, *provider.Service, bool, error) {
+	if !cfg.providerEnabled(providerOnlyFans) {
+		return nil, nil, false, nil
+	}
+
+	onlyfansSource, err := newOnlyFansSource(cfg, logger, httpClient)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("failed to construct OnlyFans source: %w", err)
+	}
+
+	onlyfansProvider, err := newProviderService(providerOnlyFans, "The FansForYou OnlyFans Provider", onlyfansSource, cfg, logger)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("failed to construct OnlyFans provider service: %w", err)
+	}
+
+	return onlyfansSource, onlyfansProvider, true, nil
+}
+
+// buildPMVHaven builds the source and service for PMV Haven. The bool is false if this provider is not enabled.
+func buildPMVHaven(cfg Config, logger *slog.Logger, httpClient *http.Client, performerResolver porndb.PerformerResolver) (*pmvhaven.Source, *provider.Service, bool, error) {
+	if !cfg.providerEnabled(providerPMVHaven) {
+		return nil, nil, false, nil
+	}
+
+	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient, performerResolver)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("failed to construct PMVHaven source: %w", err)
+	}
+
+	pmvhavenProvider, err := newProviderService(providerPMVHaven, "The FansForYou PMVHaven Provider", pmvhavenSource, cfg, logger)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("failed to construct PMVHaven provider service: %w", err)
+	}
+
+	return pmvhavenSource, pmvhavenProvider, true, nil
+}
+
+// buildPornDB builds a PornDB source and service. The bool is false if this provider is not enabled.
+func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver) (*porndb.Source, *provider.Service, bool, error) {
+	if !cfg.providerEnabled(providerPornDB) {
+		return nil, nil, false, nil
+	}
+
+	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
+
+	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", pornDBSource, cfg, logger)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+	}
+
+	return pornDBSource, porndbProvider, true, nil
+}
+
 func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, performerLookupCache *ristretto.Cache[string, oapicache.CachedPerformer]) ([]*provider.Service, error) { // The PornDB API configuration.
 	baseURL := cfg.PornDBBaseURL
 	token := cfg.PornDBAPIToken
@@ -125,39 +191,47 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 
 	performerResolver := porndb.NewPornDBPerformerResolver(logger, cachingPerformerLookup)
 
-	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
+	var routes []router.Route
+	var services []*provider.Service
 
-	pmvhavenSource, err := newPMVHavenSource(cfg, logger, httpClient, performerResolver)
+	pmvHavenSource, pmvHavenProvider, pmvHavenEnabled, err := buildPMVHaven(cfg, logger, httpClient, performerResolver)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct PMVHaven source: %w", err)
+		return nil, fmt.Errorf("failed to build PMV Haven source and provider: %w", err)
+	} else if pmvHavenEnabled {
+		routes = append(routes, router.NewRoute(routePMVHaven, pmvHavenSource, pmvHavenSource))
+		services = append(services, pmvHavenProvider)
+	} else {
+		logger.Info("PMV Haven is not enabled as a provider")
 	}
 
-	onlyfansSource, err := newOnlyFansSource(cfg, logger, httpClient)
+	onlyFansSource, onlyFansService, onlyFansEnabled, err := buildOnlyFans(cfg, logger, httpClient)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct OnlyFans source: %w", err)
+		return nil, fmt.Errorf("failed to build OnlyFans source and service: %w", err)
+	} else if onlyFansEnabled {
+		routes = append(routes, router.NewRoute(routeOnlyFans, onlyFansSource, onlyFansSource))
+		services = append(services, onlyFansService)
+	} else {
+		logger.Info("OnlyFans is not enabled as a provider")
 	}
 
-	porndbProvider, err := newProviderService("porndb", "The FansForYou PornDB Provider", pornDBSource, cfg, logger)
+	pornDBSource, pornDBService, pornDBEnabled, err := buildPornDB(cfg, logger, oapiClient, performerResolver)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+		return nil, fmt.Errorf("failed to construct PornDB source and service: %w", err)
+	} else if pornDBEnabled {
+		routes = append(routes, router.NewRoute(routePornDB, pornDBSource, pornDBSource))
+		services = append(services, pornDBService)
+	} else {
+		logger.Info("PornDB is not enabled as a provider")
 	}
 
-	pmvhavenProvider, err := newProviderService("pmvhaven", "The FansForYou PMVHaven Provider", pmvhavenSource, cfg, logger)
-	if err != nil {
-		return nil, fmt.Errorf("failed to construct PMVHaven provider service: %w", err)
-	}
-
-	onlyfansProvider, err := newProviderService("onlyfans", "The FansForYou OnlyFans Provider", onlyfansSource, cfg, logger)
-	if err != nil {
-		return nil, fmt.Errorf("failed to construct OnlyFans provider service: %w", err)
+	if len(routes) == 0 {
+		return nil, errors.New("all providers disabled; please enable at least one provider")
 	}
 
 	// Combined provider: keep individual providers mounted, but expose one
 	// Plex-facing provider that routes each file to exactly one source.
 	routerSource, err := router.NewSource(logger,
-		router.Route{Name: "onlyfans", Source: onlyfansSource, MatchClassifier: onlyfansSource},
-		router.Route{Name: "pmvhaven", Source: pmvhavenSource, MatchClassifier: pmvhavenSource},
-		router.Route{Name: "porndb", Source: pornDBSource, MatchClassifier: pornDBSource},
+		routes...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct combined source: %w", err)
@@ -168,7 +242,9 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		return nil, fmt.Errorf("failed to construct combined provider service: %w", err)
 	}
 
-	return []*provider.Service{combinedProvider, porndbProvider, pmvhavenProvider, onlyfansProvider}, nil
+	services = append(services, combinedProvider)
+
+	return services, nil
 }
 
 // newProviderService builds one Plex-facing provider from a scene source.
@@ -209,9 +285,11 @@ func loadDotenv(logger *slog.Logger) {
 
 // Config holds process configuration read from environment variables.
 type Config struct {
-	Debug          bool   `env:"FANSFORYOU_DEBUG" envDefault:"false"`
-	DevMode        bool   `env:"FANSFORYOU_DEV_MODE" envDefault:"false"`
-	Port           string `env:"PORT" envDefault:"3000"`
+	Debug     bool     `env:"FANSFORYOU_DEBUG" envDefault:"false"`
+	DevMode   bool     `env:"FANSFORYOU_DEV_MODE" envDefault:"false"`
+	Port      string   `env:"PORT" envDefault:"3000"`
+	Providers []string `env:"FANSFORYOU_PROVIDERS"`
+
 	PornDBBaseURL  string `env:"PORNDB_BASE_URL" envDefault:"https://api.theporndb.net"`
 	PornDBAPIToken string `env:"PORNDB_API_TOKEN"`
 
@@ -220,6 +298,15 @@ type Config struct {
 	OnlyFansBaseURL string `env:"ONLYFANS_BASE_URL" envDefault:"https://v1.onlyfansapi.io"`
 	OnlyFansAPIKey  string `env:"ONLYFANS_API_KEY"`
 	OnlyFansAcctID  string `env:"ONLYFANS_ACCOUNT_ID"`
+}
+
+// providerEnabled indicates whether or not the given provider is configured to be enabled.
+func (c Config) providerEnabled(provider string) bool {
+	if len(c.Providers) == 0 {
+		return true
+	}
+
+	return slices.Contains(c.Providers, provider)
 }
 
 func parseBool(v string) (any, error) {
