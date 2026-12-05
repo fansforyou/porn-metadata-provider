@@ -32,3 +32,12 @@ type SceneSource interface {
 	// found is true when a scene was returned.
 	GetSceneByID(ctx context.Context, id string) (sc scene.Scene, found bool, err error)
 }
+
+// MatchClassifier is optionally implemented by a SceneSource that only handles
+// a subset of match queries. A classifier that reports CanMatch=false must
+// return no results for that query without an upstream lookup. Sources that
+// support everything can simply not implement this interface, or implement
+// CanMatch returning true.
+type MatchClassifier interface {
+	CanMatch(q scene.SearchQuery) bool
+}

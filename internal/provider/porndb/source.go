@@ -28,6 +28,13 @@ func NewSource(logger *slog.Logger, client *openapi.Client, performerResolver Pe
 	return &Source{client: client, logger: logger, performerResolver: performerResolver}
 }
 
+// CanMatch implements provider.MatchClassifier. PornDB is the catch-all for
+// ordinary scenes, but it opts out of OnlyFans files and PMV-folder files
+// that a more specific provider should handle.
+func (s *Source) CanMatch(q scene.SearchQuery) bool {
+	return provider.ClassifyMatch(q) == provider.MatchOther
+}
+
 // SearchScenes implements SceneSource.
 func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
 	params := searchScenesParams(q)
@@ -41,6 +48,13 @@ func (s *Source) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.S
 
 	// Nothing to search for: not found rather than an error.
 	if !params.Q.Set && !params.Year.Set {
+		return scene.SearchResult{}, false, nil
+	}
+
+	// A specific source owns this file; don't let the PornDB catch-all match it.
+	if !s.CanMatch(q) {
+		s.logger.Debug("porndb: search skipped; file is not a PornDB match", "q", q.Title, "filename", q.Filename, "guid", q.Guid)
+
 		return scene.SearchResult{}, false, nil
 	}
 

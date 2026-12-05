@@ -47,7 +47,7 @@ func TestSearchScenes(t *testing.T) {
 		t.Fatalf("NewSource() error = %v", err)
 	}
 
-	res, found, err := src.SearchScenes(context.Background(), structQuery("A PMV", 20, 1))
+	res, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "A PMV", Filename: "/PMVs/A PMV.mp4", Limit: 20, Page: 1})
 	if err != nil {
 		t.Fatalf("SearchScenes() error = %v", err)
 	}
@@ -133,8 +133,4 @@ func TestGetSceneByIDRejectsInvalidID(t *testing.T) {
 	if found {
 		t.Fatal("GetSceneByID() found = true, want false")
 	}
-}
-
-func structQuery(title string, limit, page int) scene.SearchQuery {
-	return scene.SearchQuery{Title: title, Limit: limit, Page: page}
 }

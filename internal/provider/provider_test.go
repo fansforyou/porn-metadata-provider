@@ -645,6 +645,28 @@ var _ = Describe("Match", func() {
 	})
 })
 
+var _ = Describe("searchWithFallback", func() {
+	It("retries artist + title with title only on the same source", func() {
+		source := &fakeSource{found: false, total: 0}
+		svc := newTestService(source)
+		q := scene.SearchQuery{
+			Title:      "Maddy2000pmv Porn Perfection",
+			Filename:   `PMVs\Maddy2000pmv\Maddy2000pmv Porn Perfection`,
+			SourceHint: "pmvhaven",
+			Page:       1,
+		}
+
+		_, found, _, err := svc.searchWithFallback(context.Background(), q)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+		Expect(source.queries).To(HaveLen(2))
+		Expect(source.queries[0].Title).To(Equal("Maddy2000pmv Porn Perfection"))
+		Expect(source.queries[1].Title).To(Equal("Porn Perfection"))
+		Expect(source.queries[1].SourceHint).To(Equal("pmvhaven"))
+		Expect(source.queries[1].Filename).To(Equal(q.Filename))
+	})
+})
+
 // --- paging ----------------------------------------------------------------
 
 var _ = Describe("ParsePaging", func() {
@@ -666,6 +688,20 @@ var _ = Describe("ParsePaging", func() {
 	)
 })
 
+var _ = Describe("matchFilename", func() {
+	It("prefers an explicit filename", func() {
+		Expect(matchFilename(plex.MatchRequest{Filename: `/real/file.mp4`, Title: `PMVs\Artist\Other`})).To(Equal(`/real/file.mp4`))
+	})
+
+	It("keeps a raw PMV path from title when filename is empty", func() {
+		Expect(matchFilename(plex.MatchRequest{Title: `PMVs\Nideroi\Nideroi - 2026-11-23 - Breathtaking`})).To(Equal(`PMVs\Nideroi\Nideroi - 2026-11-23 - Breathtaking`))
+	})
+
+	It("does not treat a plain title as a filename", func() {
+		Expect(matchFilename(plex.MatchRequest{Title: "Nideroi Breathtaking"})).To(BeEmpty())
+	})
+})
+
 var _ = Describe("matchQuery", func() {
 	DescribeTable("adds artist names from file paths",
 		func(req plex.MatchRequest, want string) {
@@ -675,6 +711,9 @@ var _ = Describe("matchQuery", func() {
 		Entry("artist in containing folder with explicit title", plex.MatchRequest{Title: "Breathtaking", Filename: `C:\PMVs\Nideroi\Breathtaking.mp4`}, "Nideroi Breathtaking"),
 		Entry("artist in filename", plex.MatchRequest{Filename: "Nideroi - 2026-11-03 - Breathtaking.mp4"}, "Nideroi Breathtaking"),
 		Entry("artist in filename with explicit title", plex.MatchRequest{Title: "Breathtaking", Filename: "Nideroi - 2026-11-03 - Breathtaking.mp4"}, "Nideroi Breathtaking"),
+		Entry("Plex normalized date in title", plex.MatchRequest{Title: `PMVs\Nideroi\Nideroi 2026 11 23 Breathtaking`}, "Nideroi Breathtaking"),
+		Entry("Plex normalized date without separators", plex.MatchRequest{Title: `PMVs\Nideroi\Nideroi 20261123 Breathtaking`}, "Nideroi Breathtaking"),
+		Entry("hyphenated date with normalized separators", plex.MatchRequest{Title: `PMVs\Nideroi\Nideroi - 2026 11 23 - Breathtaking`}, "Nideroi Breathtaking"),
 		Entry("skips PMVs containing folder", plex.MatchRequest{Filename: "/PMVs/Breathtaking.mp4"}, "Breathtaking"),
 		Entry("skips PMV containing folder case-insensitively", plex.MatchRequest{Filename: "/pmv/Breathtaking.mp4"}, "Breathtaking"),
 		Entry("skips PMVs containing folder case-insensitively", plex.MatchRequest{Filename: `/PmVs\Breathtaking.mp4`}, "Breathtaking"),
@@ -694,7 +733,7 @@ var _ = Describe("titleFromFilename", func() {
 })
 
 var _ = Describe("SceneToPlexMatch", func() {
-	It("adds artist to match display without changing imported metadata title", func() {
+	It("uses the canonical scene title so Plex imports it unchanged", func() {
 		sc := scene.Scene{
 			GUID:  "668fd90390c393c83960a0ae",
 			Title: "BREATHTAKING",
@@ -704,7 +743,7 @@ var _ = Describe("SceneToPlexMatch", func() {
 		match := SceneToPlexMatch(sc, testIdentifier, slog.Default())
 		metadata := SceneToPlexMetadata(sc, testIdentifier, slog.Default())
 
-		Expect(match.Title).To(Equal("BREATHTAKING by Nideroi"))
+		Expect(match.Title).To(Equal("BREATHTAKING"))
 		Expect(metadata.Title).To(Equal("BREATHTAKING"))
 	})
 })
@@ -1133,4 +1172,67 @@ var _ = Describe("HTTP handler", func() {
 		Entry("provider one", "one", "Provider One", "a", "One scene"),
 		Entry("provider two", "two", "Provider Two", "b", "Two scene"),
 	)
+})
+
+var _ = Describe("NewHTTPHandler with multiple providers", func() {
+	It("routes each mount to its own source", func() {
+		porndbScene := scene.Scene{GUID: "porndb-scene", Title: "PornDB scene"}
+		onlyfansScene := scene.Scene{GUID: "onlyfans-scene", Title: "OnlyFans scene"}
+
+		porndbService, err := NewService("porndb", "The FansForYou PornDB Provider", &fakeSource{
+			found:   true,
+			scenes:  []scene.Scene{porndbScene},
+			idFound: true,
+			byID:    &porndbScene,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		onlyfansService, err := NewService("onlyfans", "The FansForYou OnlyFans Provider", &fakeSource{
+			found:   true,
+			scenes:  []scene.Scene{onlyfansScene},
+			idFound: true,
+			byID:    &onlyfansScene,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		handler := NewHTTPHandler([]*Service{porndbService, onlyfansService}, nil)
+
+		tests := []struct {
+			base       string
+			identifier string
+			sc         scene.Scene
+		}{
+			{base: "/porndb", identifier: mustProviderIdentifier("porndb", false), sc: porndbScene},
+			{base: "/onlyfans", identifier: mustProviderIdentifier("onlyfans", false), sc: onlyfansScene},
+		}
+
+		for _, tt := range tests {
+			rec := httptest.NewRecorder()
+			body := `{"type":1,"title":"x","manual":1}`
+			req := httptest.NewRequest(http.MethodPost, tt.base+MatchFeaturePath, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			handler.ServeHTTP(rec, req)
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var match struct {
+				MediaContainer plex.MediaContainer `json:"MediaContainer"`
+			}
+			Expect(json.Unmarshal(rec.Body.Bytes(), &match)).To(Succeed())
+			Expect(match.MediaContainer.Identifier).To(Equal(tt.identifier))
+			Expect(match.MediaContainer.Metadata).To(HaveLen(1))
+			Expect(match.MediaContainer.Metadata[0].Title).To(Equal(tt.sc.Title))
+
+			rec = httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.base+MetadataKeyPrefix+"/"+tt.sc.GUID, nil))
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var metadata struct {
+				MediaContainer plex.MediaContainer `json:"MediaContainer"`
+			}
+			Expect(json.Unmarshal(rec.Body.Bytes(), &metadata)).To(Succeed())
+			Expect(metadata.MediaContainer.Identifier).To(Equal(tt.identifier))
+			Expect(metadata.MediaContainer.Metadata).To(HaveLen(1))
+			Expect(metadata.MediaContainer.Metadata[0].Title).To(Equal(tt.sc.Title))
+		}
+	})
 })

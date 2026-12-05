@@ -49,7 +49,40 @@ func buildOAPIClient(srv *httptest.Server) (*openapi.Client, error) {
 }
 
 var _ = Describe("Source", func() {
+	Describe("CanMatch", func() {
+		It("is a catch-all for ordinary scenes", func() {
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {})
+			Expect(src.CanMatch(scene.SearchQuery{Title: "Some Movie"})).To(BeTrue())
+		})
+
+		It("opts out of OnlyFans files", func() {
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {})
+			Expect(src.CanMatch(scene.SearchQuery{Filename: "/media/OnlyFans - Petittits - 2022-02-10 - 268440502 - Title.mp4"})).To(BeFalse())
+		})
+
+		It("opts out of PMV folder files", func() {
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {})
+			Expect(src.CanMatch(scene.SearchQuery{Filename: "/media/PMVs/Artist/Scene.mp4"})).To(BeFalse())
+		})
+	})
+
 	Describe("SearchScenes", func() {
+		It("does not query PornDB for files a specific source owns", func() {
+			requests := 0
+			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				_, _ = w.Write([]byte(`{"data": [], "meta": {"total": 0}}`))
+			})
+
+			_, found, err := src.SearchScenes(context.Background(), scene.SearchQuery{
+				Title:    "Dirty Talk and POV",
+				Filename: "/media/OnlyFans - Petittits - 2022-02-10 - 268440502 - Dirty Talk and POV.mp4",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeFalse())
+			Expect(requests).To(Equal(0))
+		})
+
 		It("caps per_page and forwards the page", func() {
 			var gotPerPage, gotPage string
 			src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
