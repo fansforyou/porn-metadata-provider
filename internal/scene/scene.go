@@ -92,6 +92,10 @@ type Site struct {
 type SearchQuery struct {
 	// Title is the scene title to search for; empty means no title hint.
 	Title string
+	// RawTitle is the original, untransformed search title as submitted by
+	// the caller, before any query normalization. Sources that need to parse
+	// the original string should prefer it over Title. Empty means absent.
+	RawTitle string
 	// Year restricts results to a release year, if > 0.
 	Year int
 	// Filename is the underlying media file name, if any (already reduced to a

@@ -277,6 +277,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 
 	result, found, effectiveQ, err := s.searchWithFallback(ctx, scene.SearchQuery{
 		Title:      query,
+		RawTitle:   strings.TrimSpace(req.Title),
 		Year:       year,
 		Filename:   filename,
 		Guid:       req.Guid,

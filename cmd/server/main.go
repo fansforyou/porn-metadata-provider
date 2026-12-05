@@ -21,6 +21,7 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/onlyfans"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/parsedscene"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
 
@@ -157,19 +158,25 @@ func buildPMVHaven(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 }
 
 // buildPornDB builds a PornDB source and service. The bool is false if this provider is not enabled.
-func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver) (*porndb.Source, *provider.Service, bool, error) {
+func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver) (provider.SceneSource, provider.MatchClassifier, *provider.Service, bool, error) {
 	if !cfg.providerEnabled(providerPornDB) {
-		return nil, nil, false, nil
+		return nil, nil, nil, false, nil
 	}
 
 	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
 
-	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", pornDBSource, cfg, logger)
+	// Fall through to a synthesized scene parsed from the raw search when
+	// PornDB itself has no match.
+	parsedSceneSource := parsedscene.NewParsedSceneSource(logger, performerResolver)
+
+	fallthroughSource := provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
+
+	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", fallthroughSource, cfg, logger)
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+		return nil, nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
 	}
 
-	return pornDBSource, porndbProvider, true, nil
+	return fallthroughSource, pornDBSource, porndbProvider, true, nil
 }
 
 func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, performerLookupCache *ristretto.Cache[string, oapicache.CachedPerformer]) ([]*provider.Service, error) { // The PornDB API configuration.
@@ -214,11 +221,11 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		logger.Info("OnlyFans is not enabled as a provider")
 	}
 
-	pornDBSource, pornDBService, pornDBEnabled, err := buildPornDB(cfg, logger, oapiClient, performerResolver)
+	pornDBSource, pornDBMatchClassifier, pornDBService, pornDBEnabled, err := buildPornDB(cfg, logger, oapiClient, performerResolver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct PornDB source and service: %w", err)
 	} else if pornDBEnabled {
-		routes = append(routes, router.NewRoute(routePornDB, pornDBSource, pornDBSource))
+		routes = append(routes, router.NewRoute(routePornDB, pornDBSource, pornDBMatchClassifier))
 		services = append(services, pornDBService)
 	} else {
 		logger.Info("PornDB is not enabled as a provider")
