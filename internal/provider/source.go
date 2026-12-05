@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
@@ -40,4 +41,46 @@ type SceneSource interface {
 // CanMatch returning true.
 type MatchClassifier interface {
 	CanMatch(q scene.SearchQuery) bool
+}
+
+// FallthroughSceneSource is a SceneSource implementation that returns the first
+// result from a given set of scene sources that match the given input.
+type FallthroughSceneSource struct {
+	sceneSources []SceneSource
+}
+
+// NewFallthroughSceneSource creates a new instance of FallthroughSceneSource.
+func NewFallthroughSceneSource(sceneSources ...SceneSource) *FallthroughSceneSource {
+	sourcesCopy := make([]SceneSource, len(sceneSources))
+	copy(sourcesCopy, sceneSources)
+
+	return &FallthroughSceneSource{
+		sceneSources: sourcesCopy,
+	}
+}
+
+func (f *FallthroughSceneSource) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+	for _, sceneSource := range f.sceneSources {
+		result, found, err := sceneSource.SearchScenes(ctx, q)
+		if err != nil {
+			return scene.SearchResult{}, false, fmt.Errorf("failed to search scenes with fallthrough: %w", err)
+		} else if found {
+			return result, true, nil
+		}
+	}
+
+	return scene.SearchResult{}, false, nil
+}
+
+func (f *FallthroughSceneSource) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool, error) {
+	for _, sceneSource := range f.sceneSources {
+		result, found, err := sceneSource.GetSceneByID(ctx, id)
+		if err != nil {
+			return scene.Scene{}, false, fmt.Errorf("failed to retrieve scene by ID '%s' with fallthrough: %w", id, err)
+		} else if found {
+			return result, true, nil
+		}
+	}
+
+	return scene.Scene{}, false, nil
 }
