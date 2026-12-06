@@ -1530,51 +1530,6 @@ func (s *Meta) SetTotal(val OptInt) {
 	s.Total = val
 }
 
-// NewNilString returns new NilString with value set to v.
-func NewNilString(v string) NilString {
-	return NilString{
-		Value: v,
-	}
-}
-
-// NilString is nullable string.
-type NilString struct {
-	Value string
-	Null  bool
-}
-
-// SetTo sets value to v.
-func (o *NilString) SetTo(v string) {
-	o.Null = false
-	o.Value = v
-}
-
-// IsNull returns true if value is Null.
-func (o NilString) IsNull() bool { return o.Null }
-
-// SetToNull sets value to null.
-func (o *NilString) SetToNull() {
-	o.Null = true
-	var v string
-	o.Value = v
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o NilString) Get() (v string, ok bool) {
-	if o.Null {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o NilString) Or(d string) string {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
 // NewOptBool returns new OptBool with value set to v.
 func NewOptBool(v bool) OptBool {
 	return OptBool{
@@ -2599,74 +2554,6 @@ func (o OptNilMediaResourceArray) Get() (v []MediaResource, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilMediaResourceArray) Or(d []MediaResource) []MediaResource {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
-// NewOptNilPerformerResourceExtrasLinks returns new OptNilPerformerResourceExtrasLinks with value set to v.
-func NewOptNilPerformerResourceExtrasLinks(v PerformerResourceExtrasLinks) OptNilPerformerResourceExtrasLinks {
-	return OptNilPerformerResourceExtrasLinks{
-		Value: v,
-		Set:   true,
-	}
-}
-
-// OptNilPerformerResourceExtrasLinks is optional nullable PerformerResourceExtrasLinks.
-type OptNilPerformerResourceExtrasLinks struct {
-	Value PerformerResourceExtrasLinks
-	Set   bool
-	Null  bool
-}
-
-// IsSet returns true if OptNilPerformerResourceExtrasLinks was set.
-func (o OptNilPerformerResourceExtrasLinks) IsSet() bool { return o.Set }
-
-// Reset unsets value.
-func (o *OptNilPerformerResourceExtrasLinks) Reset() {
-	var v PerformerResourceExtrasLinks
-	o.Value = v
-	o.Set = false
-	o.Null = false
-}
-
-// SetTo sets value to v.
-func (o *OptNilPerformerResourceExtrasLinks) SetTo(v PerformerResourceExtrasLinks) {
-	o.Set = true
-	o.Null = false
-	o.Value = v
-}
-
-// IsNull returns true if value is Null.
-func (o OptNilPerformerResourceExtrasLinks) IsNull() bool { return o.Null }
-
-// SetToNull sets value to null.
-func (o *OptNilPerformerResourceExtrasLinks) SetToNull() {
-	o.Set = true
-	o.Null = true
-	var v PerformerResourceExtrasLinks
-	o.Value = v
-}
-
-// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
-func (o OptNilPerformerResourceExtrasLinks) IsEmpty() bool {
-	return !o.Set && !o.Null
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o OptNilPerformerResourceExtrasLinks) Get() (v PerformerResourceExtrasLinks, ok bool) {
-	if o.Null {
-		return v, false
-	}
-	if !o.Set {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o OptNilPerformerResourceExtrasLinks) Or(d PerformerResourceExtrasLinks) PerformerResourceExtrasLinks {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -6764,32 +6651,32 @@ func (s *PerformerResource) SetThumbnail(val OptNilString) {
 }
 
 type PerformerResourceExtras struct {
-	Astrology         OptNilString                       `json:"astrology"`
-	Birthday          OptNilString                       `json:"birthday"`
-	BirthdayTimestamp OptNilFloat32                      `json:"birthday_timestamp"`
-	BirthdayType      OptNilString                       `json:"birthday_type"`
-	Birthplace        OptNilString                       `json:"birthplace"`
-	BirthplaceCode    OptNilString                       `json:"birthplace_code"`
-	CareerEndYear     OptNilInt                          `json:"career_end_year"`
-	CareerStartYear   OptNilInt                          `json:"career_start_year"`
-	Cupsize           OptNilString                       `json:"cupsize"`
-	Deathday          OptNilString                       `json:"deathday"`
-	DeathdayTimestamp OptNilFloat32                      `json:"deathday_timestamp"`
-	Ethnicity         OptNilString                       `json:"ethnicity"`
-	EyeColour         OptNilString                       `json:"eye_colour"`
-	FakeBoobs         OptNilBool                         `json:"fake_boobs"`
-	Gender            OptNilString                       `json:"gender"`
-	HairColour        OptNilString                       `json:"hair_colour"`
-	Height            OptNilString                       `json:"height"`
-	Hips              OptNilString                       `json:"hips"`
-	Links             OptNilPerformerResourceExtrasLinks `json:"links"`
-	Measurements      OptNilString                       `json:"measurements"`
-	Nationality       OptNilString                       `json:"nationality"`
-	Piercings         OptNilString                       `json:"piercings"`
-	SameSexOnly       OptNilBool                         `json:"same_sex_only"`
-	Tattoos           OptNilString                       `json:"tattoos"`
-	Waist             OptNilString                       `json:"waist"`
-	Weight            OptNilString                       `json:"weight"`
+	Astrology         OptNilString  `json:"astrology"`
+	Birthday          OptNilString  `json:"birthday"`
+	BirthdayTimestamp OptNilFloat32 `json:"birthday_timestamp"`
+	BirthdayType      OptNilString  `json:"birthday_type"`
+	Birthplace        OptNilString  `json:"birthplace"`
+	BirthplaceCode    OptNilString  `json:"birthplace_code"`
+	CareerEndYear     OptNilInt     `json:"career_end_year"`
+	CareerStartYear   OptNilInt     `json:"career_start_year"`
+	Cupsize           OptNilString  `json:"cupsize"`
+	Deathday          OptNilString  `json:"deathday"`
+	DeathdayTimestamp OptNilFloat32 `json:"deathday_timestamp"`
+	Ethnicity         OptNilString  `json:"ethnicity"`
+	EyeColour         OptNilString  `json:"eye_colour"`
+	FakeBoobs         OptNilBool    `json:"fake_boobs"`
+	Gender            OptNilString  `json:"gender"`
+	HairColour        OptNilString  `json:"hair_colour"`
+	Height            OptNilString  `json:"height"`
+	Hips              OptNilString  `json:"hips"`
+	Links             jx.Raw        `json:"links"`
+	Measurements      OptNilString  `json:"measurements"`
+	Nationality       OptNilString  `json:"nationality"`
+	Piercings         OptNilString  `json:"piercings"`
+	SameSexOnly       OptNilBool    `json:"same_sex_only"`
+	Tattoos           OptNilString  `json:"tattoos"`
+	Waist             OptNilString  `json:"waist"`
+	Weight            OptNilString  `json:"weight"`
 }
 
 // GetAstrology returns the value of Astrology.
@@ -6883,7 +6770,7 @@ func (s *PerformerResourceExtras) GetHips() OptNilString {
 }
 
 // GetLinks returns the value of Links.
-func (s *PerformerResourceExtras) GetLinks() OptNilPerformerResourceExtrasLinks {
+func (s *PerformerResourceExtras) GetLinks() jx.Raw {
 	return s.Links
 }
 
@@ -7013,7 +6900,7 @@ func (s *PerformerResourceExtras) SetHips(val OptNilString) {
 }
 
 // SetLinks sets the value of Links.
-func (s *PerformerResourceExtras) SetLinks(val OptNilPerformerResourceExtrasLinks) {
+func (s *PerformerResourceExtras) SetLinks(val jx.Raw) {
 	s.Links = val
 }
 
@@ -7050,17 +6937,6 @@ func (s *PerformerResourceExtras) SetWaist(val OptNilString) {
 // SetWeight sets the value of Weight.
 func (s *PerformerResourceExtras) SetWeight(val OptNilString) {
 	s.Weight = val
-}
-
-type PerformerResourceExtrasLinks map[string]NilString
-
-func (s *PerformerResourceExtrasLinks) init() PerformerResourceExtrasLinks {
-	m := *s
-	if m == nil {
-		m = map[string]NilString{}
-		*s = m
-	}
-	return m
 }
 
 // Ref: #/components/schemas/PerformerSiteOrderEnum
@@ -7973,7 +7849,7 @@ type SceneResource struct {
 	BackgroundBack OptSceneResourceBackgroundBack `json:"background_back"`
 	Created        OptDateTime                    `json:"created"`
 	Date           OptDate                        `json:"date"`
-	Description    OptString                      `json:"description"`
+	Description    OptNilString                   `json:"description"`
 	Directors      []DirectorResource             `json:"directors"`
 	Duration       OptNilFloat64                  `json:"duration"`
 	ExternalID     OptString                      `json:"external_id"`
@@ -8036,7 +7912,7 @@ func (s *SceneResource) GetDate() OptDate {
 }
 
 // GetDescription returns the value of Description.
-func (s *SceneResource) GetDescription() OptString {
+func (s *SceneResource) GetDescription() OptNilString {
 	return s.Description
 }
 
@@ -8206,7 +8082,7 @@ func (s *SceneResource) SetDate(val OptDate) {
 }
 
 // SetDescription sets the value of Description.
-func (s *SceneResource) SetDescription(val OptString) {
+func (s *SceneResource) SetDescription(val OptNilString) {
 	s.Description = val
 }
 

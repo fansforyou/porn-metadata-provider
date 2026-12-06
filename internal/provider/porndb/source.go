@@ -191,7 +191,7 @@ func (s *Source) mapSceneResource(ctx context.Context, r openapi.SceneResource) 
 		GUID:           optStr(r.ID),
 		Title:          optStr(r.Title),
 		ExternalGUID:   externalGUID(optStr(r.ExternalID)),
-		Description:    stringPtr(optStr(r.Description)),
+		Description:    stringPtr(optNilStr(r.Description)),
 		PosterURL:      pmpurl.URLPtr(bestPoster(r)),
 		BackgroundURL:  pmpurl.URLPtr(bestBackground(r)),
 		BackImageURL:   pmpurl.URLPtr(bestBackImage(r)),
