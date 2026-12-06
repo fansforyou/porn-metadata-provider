@@ -36,7 +36,7 @@ routed back to the same source. The paths below show the `/porndb` prefix; use
 `/pmvhaven`, `/onlyfans`, `/all`, or a provider mounted at the root would omit
 it.
 
-- `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match` + `collection` features)
+- `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match`, plus `collection` only on providers that serve collections — PornDB and combined `/all`)
 - `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`; when PornDB has no match, a synthesized scene parsed from the search is returned (see "PornDB match fallthrough" below)
 - `GET /porndb/library/metadata/{ratingKey}` — full movie metadata for a PornDB scene (ratingKey = PornDB scene UUID, or a synthesized `parsed-...` key from the match fallthrough)
 - `GET /porndb/library/metadata/{ratingKey}/images` — all image assets
@@ -145,7 +145,9 @@ Details:
   `{guid, key, tag: "Matched by Filename"}` (`tag` is the collection name;
   `key` is `/library/collections/collection-matched-by-filename/children`),
   and the provider advertises the Plex **`collection`** feature
-  (`/library/collections`). `GET {base}/library/collections/collection-matched-by-filename/children`
+  (`/library/collections`); `collection` is advertised **only** for providers
+  that serve it (PornDB + combined `/all`, `provider.WithCollections(true)`),
+  not OnlyFans/PMVHaven. `GET {base}/library/collections/collection-matched-by-filename/children`
   returns the members seen so far (tracked per provider in memory). Scenes
   that come from PornDB itself are not in this collection.
 - **Rating key**: `parsed-<16 hex chars>`, a stable hash of the parsed

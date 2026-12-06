@@ -171,7 +171,7 @@ func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, pe
 
 	fallthroughSource := provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
 
-	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", fallthroughSource, cfg, logger)
+	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", fallthroughSource, cfg, logger, provider.WithCollections(true))
 	if err != nil {
 		return nil, nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
 	}
@@ -257,7 +257,7 @@ func buildCombinedProvider(routes []router.Route, cfg Config, logger *slog.Logge
 		return nil, fmt.Errorf("failed to construct combined source: %w", err)
 	}
 
-	combinedProvider, err := newProviderService("all", "The FansForYou Combined Provider", routerSource, cfg, logger)
+	combinedProvider, err := newProviderService("all", "The FansForYou Combined Provider", routerSource, cfg, logger, provider.WithCollections(true))
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct combined provider service: %w", err)
 	}
@@ -266,8 +266,10 @@ func buildCombinedProvider(routes []router.Route, cfg Config, logger *slog.Logge
 }
 
 // newProviderService builds one Plex-facing provider from a scene source.
-func newProviderService(slug, title string, source provider.SceneSource, cfg Config, logger *slog.Logger) (*provider.Service, error) {
-	return provider.NewService(slug, title, source, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
+func newProviderService(slug, title string, source provider.SceneSource, cfg Config, logger *slog.Logger, opts ...provider.Option) (*provider.Service, error) {
+	base := []provider.Option{provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode)}
+
+	return provider.NewService(slug, title, source, append(base, opts...)...)
 }
 
 // logProviderEndpoints logs where each provider and its match endpoint are

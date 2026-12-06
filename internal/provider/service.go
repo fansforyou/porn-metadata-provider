@@ -75,10 +75,12 @@ type Service struct {
 	basePath   string
 	logger     *slog.Logger
 	devMode    bool
+	// collections indicates the provider serves the Plex `collection` feature.
+	collections bool
 
-	// collectionsMu guards collections; membership is learned from served scenes.
+	// collectionsMu guards collectionMembers; membership is learned from served scenes.
 	collectionsMu sync.Mutex
-	collections   map[string]*collectionState
+	collectionMembers map[string]*collectionState
 }
 
 // collectionState tracks a known collection and its member scenes.
@@ -126,6 +128,27 @@ func WithDevMode(devMode bool) Option {
 	}
 }
 
+// WithCollections controls whether the provider advertises the Plex
+// `collection` feature and serves collections. Default false; enable only for
+// providers whose scenes can carry collection membership.
+func WithCollections(enabled bool) Option {
+	return func(s *Service) {
+		s.collections = enabled
+	}
+}
+
+func (s *Service) features() []plex.Feature {
+	features := []plex.Feature{
+		{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
+		{Type: plex.FeatureMatch, Key: MatchFeaturePath},
+	}
+	if s.collections {
+		features = append(features, plex.Feature{Type: plex.FeatureCollection, Key: CollectionsKeyPrefix})
+	}
+
+	return features
+}
+
 func normalizeBasePath(p string) string {
 	p = strings.TrimSpace(p)
 	if p == "" || p == "/" {
@@ -162,8 +185,8 @@ func NewService(slug string, title string, source SceneSource, opts ...Option) (
 		version:     ProviderVersion,
 		pageSize:    DefaultPageSize,
 		basePath:    normalizeBasePath(slug),
-		logger:      slog.Default(),
-		collections: map[string]*collectionState{},
+		logger:            slog.Default(),
+		collectionMembers: map[string]*collectionState{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -212,11 +235,7 @@ func (s *Service) Provider() plex.MediaProviderResponse {
 			// Feature keys are relative to the provider root URL that Plex
 			// was configured with (for example http://host:3000/porndb), so
 			// they must not include the mount prefix.
-			Feature: []plex.Feature{
-				{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
-				{Type: plex.FeatureMatch, Key: MatchFeaturePath},
-				{Type: plex.FeatureCollection, Key: CollectionsKeyPrefix},
-			},
+			Feature: s.features(),
 		},
 	}
 }
@@ -885,10 +904,10 @@ func (s *Service) trackCollections(md plex.Metadata) {
 	defer s.collectionsMu.Unlock()
 	for _, c := range md.Collection {
 		key := CollectionRatingKey(c.Tag)
-		st, ok := s.collections[key]
+		st, ok := s.collectionMembers[key]
 		if !ok {
 			st = &collectionState{members: map[string]plex.Metadata{}}
-			s.collections[key] = st
+			s.collectionMembers[key] = st
 		}
 		st.meta = c
 		member := md
@@ -905,7 +924,7 @@ func (s *Service) CollectionChildren(id string, paging plex.Paging) plex.MediaCo
 	defer s.collectionsMu.Unlock()
 
 	var members []plex.Metadata
-	if st, ok := s.collections[id]; ok {
+	if st, ok := s.collectionMembers[id]; ok {
 		members = make([]plex.Metadata, 0, len(st.members))
 		for _, m := range st.members {
 			members = append(members, m)
