@@ -169,10 +169,7 @@ func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, pe
 	// Fall through to a synthesized scene parsed from the raw search when
 	// PornDB itself has no match. The scene cache is size-bounded + TTL'd
 	// and injected (see buildServices).
-	parsedSceneSource, err := parsedscene.NewParsedSceneSource(logger, performerResolver, sceneCache)
-	if err != nil {
-		return nil, nil, nil, false, fmt.Errorf("failed to construct parsed-scene source: %w", err)
-	}
+	parsedSceneSource := parsedscene.NewParsedSceneSource(logger, performerResolver, sceneCache)
 
 	fallthroughSource := provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
 

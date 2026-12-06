@@ -60,29 +60,18 @@ type ParsedSceneSource struct {
 }
 
 // NewParsedSceneSource constructs a ParsedSceneSource. logger must be
-// non-nil; a nil logger uses slog.Default. performerResolver may be nil, in
-// which case parsed actors are emitted by name without a PornDB lookup.
-// cache is the (size-bounded) scene cache used for GetSceneByID and
-// GetCollectionChildren; it is injected and its lifecycle owned by the
-// caller (see BuildSceneCache). A nil cache falls back to a fresh
-// BuildSceneCache. opts may override the cache TTL.
-func NewParsedSceneSource(logger *slog.Logger, performerResolver porndb.PerformerResolver, cache *ristretto.Cache[string, scene.Scene], opts ...Option) (*ParsedSceneSource, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
+// non-nil; performerResolver must be non-nil (parsed actors are resolved
+// through it). cache is the (size-bounded) scene cache used for
+// GetSceneByID and GetCollectionChildren; it is injected, must be non-nil,
+// and its lifecycle owned by the caller (see BuildSceneCache). opts may
+// override the cache TTL.
+func NewParsedSceneSource(logger *slog.Logger, performerResolver porndb.PerformerResolver, cache *ristretto.Cache[string, scene.Scene], opts ...Option) *ParsedSceneSource {
 	cfg := config{ttl: DefaultSceneCacheTTL}
 	for _, o := range opts {
 		o(&cfg)
 	}
-	if cache == nil {
-		built, err := BuildSceneCache()
-		if err != nil {
-			return nil, err
-		}
-		cache = built
-	}
 
-	return &ParsedSceneSource{logger: logger, performerResolver: performerResolver, cache: cache, ttl: cfg.ttl}, nil
+	return &ParsedSceneSource{logger: logger, performerResolver: performerResolver, cache: cache, ttl: cfg.ttl}
 }
 
 // Option configures a ParsedSceneSource.
@@ -301,7 +290,7 @@ func (s *ParsedSceneSource) resolvePerformers(ctx context.Context, names []strin
 	for i, name := range names {
 		out[i] = scene.Performer{Name: name}
 	}
-	if s.performerResolver == nil || len(names) == 0 {
+	if len(names) == 0 {
 		return out
 	}
 

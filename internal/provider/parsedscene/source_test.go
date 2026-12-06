@@ -48,12 +48,12 @@ func discardLogger() *slog.Logger {
 }
 
 func newTestSource(resolver porndb.PerformerResolver) *ParsedSceneSource {
-	src, err := NewParsedSceneSource(discardLogger(), resolver, nil)
+	cache, err := BuildSceneCache()
 	if err != nil {
 		panic(err)
 	}
 
-	return src
+	return NewParsedSceneSource(discardLogger(), resolver, cache)
 }
 
 var _ = Describe("ParseSceneName", func() {
@@ -168,14 +168,6 @@ var _ = Describe("ParsedSceneSource", func() {
 	It("keeps parsed actors when the resolver drops or errors", func() {
 		failing := newTestSource(failingResolver{})
 		result, found, err := failing.SearchScenes(context.Background(), scene.SearchQuery{Title: "Studio - Kristen Scott - 2024-01-15 - Title"})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(found).To(BeTrue())
-		Expect(result.Scenes[0].Performers).To(Equal([]scene.Performer{{Name: "Kristen Scott"}}))
-	})
-
-	It("works with a nil performer resolver", func() {
-		bare := newTestSource(nil)
-		result, found, err := bare.SearchScenes(context.Background(), scene.SearchQuery{Title: "Studio - Kristen Scott - 2024-01-15 - Title"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(found).To(BeTrue())
 		Expect(result.Scenes[0].Performers).To(Equal([]scene.Performer{{Name: "Kristen Scott"}}))
