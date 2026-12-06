@@ -171,14 +171,17 @@ func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, pe
 	// and injected (see buildServices).
 	parsedSceneSource := parsedscene.NewParsedSceneSource(logger, performerResolver, sceneCache)
 
-	fallthroughSource := provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
+	var sceneSource provider.SceneSource = pornDBSource
+	if cfg.PornDBFilenameMatchingEnabled {
+		sceneSource = provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
+	}
 
-	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", fallthroughSource, cfg, logger, provider.WithCollections(true))
+	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", sceneSource, cfg, logger, provider.WithCollections(true))
 	if err != nil {
 		return nil, nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
 	}
 
-	return fallthroughSource, pornDBSource, porndbProvider, true, nil
+	return sceneSource, pornDBSource, porndbProvider, true, nil
 }
 
 func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, performerLookupCache *ristretto.Cache[string, oapicache.CachedPerformer]) ([]*provider.Service, error) { // The PornDB API configuration.
@@ -336,8 +339,9 @@ type Config struct {
 	Port      string   `env:"PORT" envDefault:"3000"`
 	Providers []string `env:"FANSFORYOU_PROVIDERS"`
 
-	PornDBBaseURL  string `env:"PORNDB_BASE_URL" envDefault:"https://api.theporndb.net"`
-	PornDBAPIToken string `env:"PORNDB_API_TOKEN"`
+	PornDBBaseURL                 string `env:"PORNDB_BASE_URL" envDefault:"https://api.theporndb.net"`
+	PornDBAPIToken                string `env:"PORNDB_API_TOKEN"`
+	PornDBFilenameMatchingEnabled bool   `env:"PORNDB_FILE_MATCHING_ENABLED"`
 
 	PMVHavenBaseURL string `env:"PMVHAVEN_BASE_URL" envDefault:"https://pmvhaven.com"`
 
