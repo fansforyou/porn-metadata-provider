@@ -74,6 +74,7 @@ var _ = Describe("ParseSceneName", func() {
 		Entry("title only", "Scene Title", "Scene Title", "", nil, ""),
 		Entry("labeled segments", "Studio: Brazzers - Actors: Kristen Scott, Riley Reid - Title: Scene Title - Date: 2024-01-15", "Scene Title", "Brazzers", []string{"Kristen Scott", "Riley Reid"}, "2024-01-15"),
 		Entry("extra actors middle", "Studio - Actor1, Actor2; Actor3 - 2024-01-15 - Title", "Title", "Studio", []string{"Actor1", "Actor2", "Actor3"}, "2024-01-15"),
+		Entry("comma actors + title containing dash", "Digital Sin - 2023-03-11 - Emma Hix, Lucas Frost - In the Room I Like to Watch 1 - Scene 3", "In the Room I Like to Watch 1 - Scene 3", "Digital Sin", []string{"Emma Hix", "Lucas Frost"}, "2023-03-11"),
 	)
 })
 

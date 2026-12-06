@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/plex"
@@ -73,6 +75,16 @@ type Service struct {
 	basePath   string
 	logger     *slog.Logger
 	devMode    bool
+
+	// collectionsMu guards collections; membership is learned from served scenes.
+	collectionsMu sync.Mutex
+	collections   map[string]*collectionState
+}
+
+// collectionState tracks a known collection and its member scenes.
+type collectionState struct {
+	meta    plex.Collection
+	members map[string]plex.Metadata
 }
 
 // Option configures a Service.
@@ -145,12 +157,13 @@ func NewService(slug string, title string, source SceneSource, opts ...Option) (
 
 	// identifier is dev-mode dependent, so assign after running options
 	s := &Service{
-		source:   source,
-		title:    title,
-		version:  ProviderVersion,
-		pageSize: DefaultPageSize,
-		basePath: normalizeBasePath(slug),
-		logger:   slog.Default(),
+		source:      source,
+		title:       title,
+		version:     ProviderVersion,
+		pageSize:    DefaultPageSize,
+		basePath:    normalizeBasePath(slug),
+		logger:      slog.Default(),
+		collections: map[string]*collectionState{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -202,6 +215,7 @@ func (s *Service) Provider() plex.MediaProviderResponse {
 			Feature: []plex.Feature{
 				{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
 				{Type: plex.FeatureMatch, Key: MatchFeaturePath},
+				{Type: plex.FeatureCollection, Key: CollectionsKeyPrefix},
 			},
 		},
 	}
@@ -843,11 +857,14 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, matc
 		if !hasUsableGUID(sc) {
 			continue
 		}
+		var item plex.Metadata
 		if match {
-			md = append(md, SceneToPlexMatch(sc, s.identifier, s.logger))
+			item = SceneToPlexMatch(sc, s.identifier, s.logger)
 		} else {
-			md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
+			item = SceneToPlexMetadata(sc, s.identifier, s.logger)
 		}
+		s.trackCollections(item)
+		md = append(md, item)
 	}
 
 	return plex.MediaContainer{
@@ -857,6 +874,60 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, matc
 		Size:       len(md),
 		Metadata:   md,
 	}
+}
+
+// trackCollections records collection membership for served scenes.
+func (s *Service) trackCollections(md plex.Metadata) {
+	if len(md.Collection) == 0 {
+		return
+	}
+	s.collectionsMu.Lock()
+	defer s.collectionsMu.Unlock()
+	for _, c := range md.Collection {
+		key := CollectionRatingKey(c.Tag)
+		st, ok := s.collections[key]
+		if !ok {
+			st = &collectionState{members: map[string]plex.Metadata{}}
+			s.collections[key] = st
+		}
+		st.meta = c
+		member := md
+		member.Collection = nil
+		st.members[member.RatingKey] = member
+	}
+}
+
+// CollectionChildren returns the members of a collection (Plex `collection`
+// feature key target). Unknown collections return an empty page.
+func (s *Service) CollectionChildren(id string, paging plex.Paging) plex.MediaContainer {
+	id = strings.TrimSpace(id)
+	s.collectionsMu.Lock()
+	defer s.collectionsMu.Unlock()
+
+	var members []plex.Metadata
+	if st, ok := s.collections[id]; ok {
+		members = make([]plex.Metadata, 0, len(st.members))
+		for _, m := range st.members {
+			members = append(members, m)
+		}
+		slices.SortFunc(members, func(a, b plex.Metadata) int { return strings.Compare(a.RatingKey, b.RatingKey) })
+	}
+
+	return s.container(pageSlice(members, paging, s.pageSizeOrDefault()), len(members), paging)
+}
+
+func pageSlice(items []plex.Metadata, paging plex.Paging, defaultSize int) []plex.Metadata {
+	paging = normalizePaging(paging, defaultSize)
+	start := paging.Start
+	if start > len(items) {
+		start = len(items)
+	}
+	end := len(items)
+	if paging.Size < len(items)-start {
+		end = start + paging.Size
+	}
+
+	return items[start:end]
 }
 
 func (s *Service) container(md []plex.Metadata, total int, paging plex.Paging) plex.MediaContainer {
@@ -887,6 +958,7 @@ func (s *Service) Metadata(ctx context.Context, ratingKey string) (plex.MediaCon
 		return plex.MediaContainer{}, false, nil
 	}
 	md := SceneToPlexMetadata(sc, s.identifier, s.logger)
+	s.trackCollections(md)
 
 	return plex.MediaContainer{
 		Offset:     0,

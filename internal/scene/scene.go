@@ -56,6 +56,15 @@ type Scene struct {
 	Tags []string
 	// Directors are the scene's directors.
 	Directors []Person
+	// Collections are collections this scene belongs to, if any.
+	Collections []Collection
+}
+
+// Collection is a named grouping a scene belongs to (mapped to a Plex
+// collection membership).
+type Collection struct {
+	// Name is the collection display name.
+	Name string
 }
 
 // Performer is a person who appears in a scene.

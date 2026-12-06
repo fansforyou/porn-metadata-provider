@@ -15,6 +15,20 @@ import (
 // same path the metadata feature is mounted at.
 const MetadataKeyPrefix = MetadataFeaturePath
 
+// CollectionsKeyPrefix is the path prefix for collection retrieval keys.
+const CollectionsKeyPrefix = "/library/collections"
+
+// CollectionRatingKey returns a rating-key-safe id for a collection name.
+func CollectionRatingKey(name string) string {
+	slug := strings.ToLower(strings.TrimSpace(name))
+	slug = strings.Trim(sanitizeRatingKey(slug), "-")
+	if slug == "" {
+		slug = "collection"
+	}
+
+	return "collection-" + slug
+}
+
 // SceneRatingKey returns a sanitized Plex ratingKey for a scene.
 //
 // Plex ratingKeys may only contain ASCII letters, numbers, dashes and
@@ -84,9 +98,26 @@ func SceneToPlexMetadata(sc scene.Scene, identifier string, logger *slog.Logger)
 	applyTags(&md, sc.Tags)
 	applyPerformers(&md, sc.Performers, logger)
 	applyDirectors(&md, sc.Directors)
+	applyCollections(&md, sc.Collections, identifier)
 	md.GuidArray = sceneGuids(sc, identifier, ratingKey)
 
 	return md
+}
+
+// applyCollections maps scene collections to Plex collection memberships.
+func applyCollections(md *plex.Metadata, collections []scene.Collection, identifier string) {
+	for _, c := range collections {
+		name := strings.TrimSpace(c.Name)
+		if name == "" {
+			continue
+		}
+		key := CollectionRatingKey(name)
+		md.Collection = append(md.Collection, plex.Collection{
+			Guid: identifier + "://" + plex.TypeCollection + "/" + key,
+			Key:  CollectionsKeyPrefix + "/" + key + "/children",
+			Tag:  name,
+		})
+	}
 }
 
 func applySite(md *plex.Metadata, site *scene.Site) {

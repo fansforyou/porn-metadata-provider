@@ -20,6 +20,10 @@ import (
 // with PornDB scene UUIDs.
 const parsedGUIDPrefix = "parsed-"
 
+// MatchedByFilenameCollection is the name of the Plex collection synthesized
+// scenes are placed in.
+const MatchedByFilenameCollection = "Matched by Filename"
+
 // ParsedSceneSource is a provider.SceneSource fallback that synthesizes a
 // scene from the given search string alone, without any upstream match.
 //
@@ -138,9 +142,10 @@ func siteName(site *scene.Site) string {
 
 func (s *ParsedSceneSource) buildScene(ctx context.Context, parsed ParsedScene, _ string) scene.Scene {
 	sc := scene.Scene{
-		GUID:  parsedGUID(parsed),
-		Title: parsed.Title,
-		Date:  parsed.Date,
+		GUID:        parsedGUID(parsed),
+		Title:       parsed.Title,
+		Date:        parsed.Date,
+		Collections: []scene.Collection{{Name: MatchedByFilenameCollection}},
 	}
 	if parsed.Studio != "" {
 		sc.Site = &scene.Site{Name: parsed.Studio}
@@ -517,16 +522,67 @@ func assignCanonicalOrder(p *ParsedScene, segments []string) {
 	switch len(segments) {
 	case 1:
 		p.Title = segments[0]
+
+		return
 	case 2:
 		p.Studio = segments[0]
 		p.Title = segments[1]
-	default:
-		p.Studio = segments[0]
-		p.Title = segments[len(segments)-1]
-		for _, mid := range segments[1 : len(segments)-1] {
-			p.Actors = append(p.Actors, splitActors(mid)...)
+
+		return
+	}
+
+	p.Studio = segments[0]
+
+	// Canonical `Studio - Actors - Title`. When a segment is a comma- or
+	// `and`-separated actor list, it is the actor slot: everything after it
+	// is the title, rejoined with ` - ` so titles containing ` - ` survive.
+	rest := segments[1:]
+	if actorIdx := actorListIndex(rest); actorIdx >= 0 {
+		p.Actors = append(p.Actors, splitActors(rest[actorIdx])...)
+		p.Title = joinSegments(withoutIndex(rest, actorIdx))
+
+		return
+	}
+
+	// Fallback: studio first, title last, everything in between is actors.
+	p.Title = segments[len(segments)-1]
+	for _, mid := range segments[1 : len(segments)-1] {
+		p.Actors = append(p.Actors, splitActors(mid)...)
+	}
+}
+
+// actorListSeparator matches explicit multi-actor lists inside a segment.
+// Boundary detection keys off `,`, `;`, or ` and ` (not `&`/`+`, which occur
+// in real titles); actorSeparator splits all forms once a segment is known
+// to be an actor list.
+var actorListSeparator = regexp.MustCompile(`\s*[,;]\s*|\s+and\s+`)
+
+// actorListIndex returns the index of the first segment that is an
+// explicitly multi-actor list, or -1.
+func actorListIndex(segments []string) int {
+	for i, seg := range segments {
+		if actorListSeparator.MatchString(seg) {
+			return i
 		}
 	}
+
+	return -1
+}
+
+func withoutIndex(segments []string, idx int) []string {
+	out := make([]string, 0, len(segments))
+	for i, seg := range segments {
+		if i == idx {
+			continue
+		}
+		out = append(out, seg)
+	}
+
+	return out
+}
+
+func joinSegments(segments []string) string {
+	return strings.Join(segments, " - ")
 }
 
 // splitSegmentLabel splits `Label: value` segments; the label is recognized
