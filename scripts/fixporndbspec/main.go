@@ -33,6 +33,13 @@
 //     (which breaks decoding `GET /performers/{identifier}`),
 //     `PerformerSiteResource.bio`, and the `PerformerExtraDataObject`
 //     properties. They are marked `nullable`.
+//  9. `SceneResource.description` is declared non-nullable but the API returns
+//     `null` for scenes without a description, which breaks decoding
+//     `GET /scenes`. It is marked `nullable`.
+//  10. `PerformerResource.extras.links` is declared as a nullable string map but
+//     the API returns `[]` for performers without links, which breaks decoding
+//     `GET /performers/{identifier}`. The field is unused here, so it is made
+//     free-form to accept an object, array, or null.
 //
 // The fixer fails if it detects one of these defects but cannot repair it,
 // rather than silently leaving a broken spec behind.
@@ -68,6 +75,8 @@ var fixers = []fixer{
 	{name: "SiteResource self-references", apply: fixSiteResourceSelfReferences},
 	{name: "deepObject parameter maps", apply: fixDeepObjectParameters},
 	{name: "performer nullable properties", apply: fixPerformerNullables},
+	{name: "SceneResource.description nullable", apply: fixSceneResourceDescriptionNullable},
+	{name: "PerformerResource.extras.links free-form", apply: fixPerformerResourceExtrasLinks},
 }
 
 func main() {
@@ -408,6 +417,58 @@ func makeFreeForm(doc map[string]any, schemaName string, properties ...string) (
 	}
 
 	return applied, nil
+}
+
+// fixSceneResourceDescriptionNullable marks SceneResource.description as
+// nullable: the API returns `null` for scenes without a description, which
+// would otherwise break generated decoders.
+func fixSceneResourceDescriptionNullable(doc map[string]any) (bool, error) {
+	sceneResource, ok := componentSchemas(doc)["SceneResource"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	props, ok := sceneResource["properties"].(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("SceneResource.properties is %T, want object", sceneResource["properties"])
+	}
+	rawProp, ok := props["description"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	if rawProp["nullable"] == true {
+		return false, nil
+	}
+	rawProp["nullable"] = true
+
+	return true, nil
+}
+
+// fixPerformerResourceExtrasLinks makes PerformerResource.extras.links
+// free-form: the spec says it is a nullable string map, but the API returns
+// `[]` for performers without links. The field is unused by this client.
+func fixPerformerResourceExtrasLinks(doc map[string]any) (bool, error) {
+	perf, ok := componentSchemas(doc)["PerformerResource"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	props, ok := perf["properties"].(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("PerformerResource.properties is %T, want object", perf["properties"])
+	}
+	extras, ok := props["extras"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	extrasProps, ok := extras["properties"].(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("PerformerResource.extras.properties is %T, want object", extras["properties"])
+	}
+	if _, ok := extrasProps["links"]; !ok {
+		return false, nil
+	}
+	extrasProps["links"] = map[string]any{"nullable": true}
+
+	return true, nil
 }
 
 // performerNullableProps lists properties in performer schemas that are not
