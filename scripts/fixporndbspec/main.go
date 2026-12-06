@@ -36,7 +36,7 @@
 //  9. `SceneResource.description` is declared non-nullable but the API returns
 //     `null` for scenes without a description, which breaks decoding
 //     `GET /scenes`. It is marked `nullable`.
-// 10. `PerformerResource.extras.links` is declared as a nullable string map but
+//  10. `PerformerResource.extras.links` is declared as a nullable string map but
 //     the API returns `[]` for performers without links, which breaks decoding
 //     `GET /performers/{identifier}`. The field is unused here, so it is made
 //     free-form to accept an object, array, or null.
