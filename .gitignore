@@ -19,4 +19,4 @@
 /specs/porndb/porndb-specs.fixed.json
 
 # Compiled utilities
-fixporndbspec
+./fixporndbspec
