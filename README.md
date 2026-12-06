@@ -362,6 +362,7 @@ missing `.env` is allowed (useful when running in a container).
 |---|---|---|
 | `PORNDB_API_TOKEN` | _(none)_ | The PornDB API token (`Authorization: Bearer ...`). |
 | `PORNDB_BASE_URL` | `https://api.theporndb.net` | PornDB API root. |
+| `PORNDB_FILE_MATCHING_ENABLED` | `false` | Whether or not filename-based matching should be used as a fallback when matching with PornDB. |
 | `PMVHAVEN_BASE_URL` | `https://pmvhaven.com` | PMVHaven origin; undocumented `/api/videos` endpoints are appended. No API key is required. |
 | `ONLYFANS_BASE_URL` | `https://v1.onlyfansapi.io` | OnlyFans API base URL. |
 | `ONLYFANS_API_KEY` | _(none)_ | OnlyFans API key sent as `x-api-key`. |
