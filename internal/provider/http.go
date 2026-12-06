@@ -71,7 +71,7 @@ func mountFeatures(mux *http.ServeMux, svc *Service) {
 
 func (s *Service) handleCollectionChildren(w http.ResponseWriter, r *http.Request) {
 	paging := requestPaging(r, s.pageSizeOrDefault())
-	writeJSON(w, http.StatusOK, map[string]plex.MediaContainer{"MediaContainer": s.CollectionChildren(r.PathValue("guid"), paging)})
+	writeJSON(w, http.StatusOK, map[string]plex.MediaContainer{"MediaContainer": s.CollectionChildren(r.Context(), r.PathValue("guid"), paging)})
 }
 
 func (s *Service) handleMatch(w http.ResponseWriter, r *http.Request) {

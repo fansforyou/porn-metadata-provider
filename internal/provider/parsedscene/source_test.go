@@ -9,6 +9,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 )
@@ -44,6 +45,15 @@ func (r *recordingPerformerResolver) names() []string {
 
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func newTestSource(resolver porndb.PerformerResolver) *ParsedSceneSource {
+	src, err := NewParsedSceneSource(discardLogger(), resolver, nil)
+	if err != nil {
+		panic(err)
+	}
+
+	return src
 }
 
 var _ = Describe("ParseSceneName", func() {
@@ -84,7 +94,7 @@ var _ = Describe("ParsedSceneSource", func() {
 
 	BeforeEach(func() {
 		resolver = &recordingPerformerResolver{}
-		source = NewParsedSceneSource(discardLogger(), resolver)
+		source = newTestSource(resolver)
 	})
 
 	It("synthesizes a scene from a search that cannot match upstream", func() {
@@ -156,7 +166,7 @@ var _ = Describe("ParsedSceneSource", func() {
 	})
 
 	It("keeps parsed actors when the resolver drops or errors", func() {
-		failing := NewParsedSceneSource(discardLogger(), failingResolver{})
+		failing := newTestSource(failingResolver{})
 		result, found, err := failing.SearchScenes(context.Background(), scene.SearchQuery{Title: "Studio - Kristen Scott - 2024-01-15 - Title"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(found).To(BeTrue())
@@ -164,7 +174,7 @@ var _ = Describe("ParsedSceneSource", func() {
 	})
 
 	It("works with a nil performer resolver", func() {
-		bare := NewParsedSceneSource(discardLogger(), nil)
+		bare := newTestSource(nil)
 		result, found, err := bare.SearchScenes(context.Background(), scene.SearchQuery{Title: "Studio - Kristen Scott - 2024-01-15 - Title"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(found).To(BeTrue())

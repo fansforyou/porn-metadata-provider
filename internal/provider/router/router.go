@@ -37,6 +37,37 @@ func NewRoute(name string, source provider.SceneSource, matchClassifier provider
 	}
 }
 
+// GetCollectionChildren implements provider.CollectionSource by delegating to
+// routes that implement it; returned scenes are prefixed like search results.
+func (s *Source) GetCollectionChildren(ctx context.Context, id string, limit, page int) (scene.SearchResult, bool, error) {
+	for _, route := range s.routes {
+		cs, ok := route.Source.(provider.CollectionSource)
+		if !ok {
+			continue
+		}
+		result, found, err := cs.GetCollectionChildren(ctx, id, limit, page)
+		if err != nil {
+			return scene.SearchResult{}, false, err
+		}
+		if !found {
+			continue
+		}
+		scenes := make([]scene.Scene, 0, len(result.Scenes))
+		for _, sc := range result.Scenes {
+			if strings.TrimSpace(sc.GUID) == "" {
+				continue
+			}
+			sc.GUID = s.ratingKey(route.Name, sc.GUID)
+			scenes = append(scenes, sc)
+		}
+		result.Scenes = scenes
+
+		return result, true, nil
+	}
+
+	return scene.SearchResult{}, false, nil
+}
+
 // Source is a SceneSource that delegates to one of several routes.
 //
 // Rating keys returned by SearchScenes are prefixed with the route name, so

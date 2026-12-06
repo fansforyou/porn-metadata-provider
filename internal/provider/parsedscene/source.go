@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dgraph-io/ristretto/v2"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
@@ -52,19 +55,70 @@ const MatchedByFilenameCollection = "Matched by Filename"
 type ParsedSceneSource struct {
 	logger            *slog.Logger
 	performerResolver porndb.PerformerResolver
-	cache             sync.Map
+	cache             *ristretto.Cache[string, scene.Scene]
+	ttl               time.Duration
 }
 
 // NewParsedSceneSource constructs a ParsedSceneSource. logger must be
 // non-nil; a nil logger uses slog.Default. performerResolver may be nil, in
 // which case parsed actors are emitted by name without a PornDB lookup.
-func NewParsedSceneSource(logger *slog.Logger, performerResolver porndb.PerformerResolver) *ParsedSceneSource {
+// cache is the (size-bounded) scene cache used for GetSceneByID and
+// GetCollectionChildren; it is injected and its lifecycle owned by the
+// caller (see BuildSceneCache). A nil cache falls back to a fresh
+// BuildSceneCache. opts may override the cache TTL.
+func NewParsedSceneSource(logger *slog.Logger, performerResolver porndb.PerformerResolver, cache *ristretto.Cache[string, scene.Scene], opts ...Option) (*ParsedSceneSource, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	cfg := config{ttl: DefaultSceneCacheTTL}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	if cache == nil {
+		built, err := BuildSceneCache()
+		if err != nil {
+			return nil, err
+		}
+		cache = built
+	}
 
-	return &ParsedSceneSource{logger: logger, performerResolver: performerResolver}
+	return &ParsedSceneSource{logger: logger, performerResolver: performerResolver, cache: cache, ttl: cfg.ttl}, nil
 }
+
+// Option configures a ParsedSceneSource.
+type Option func(*config)
+
+type config struct {
+	ttl time.Duration
+}
+
+// WithSceneCacheTTL sets how long synthesized scenes stay cached. A
+// non-positive value disables expiry (entries last until evicted by the
+// cache's size bound).
+func WithSceneCacheTTL(ttl time.Duration) Option {
+	return func(c *config) { c.ttl = ttl }
+}
+
+// DefaultSceneCacheTTL is how long a synthesized scene is cached.
+const DefaultSceneCacheTTL = 15 * time.Minute
+
+// sceneCacheCost is the Ristretto cost of one cached scene.
+const sceneCacheCost = 1
+
+// BuildSceneCache builds a size-bounded in-memory scene cache.
+func BuildSceneCache() (*ristretto.Cache[string, scene.Scene], error) {
+	return ristretto.NewCache[string, scene.Scene](&ristretto.Config[string, scene.Scene]{
+		NumCounters: sceneCacheNumCounters,
+		MaxCost:     sceneCacheMaxCost,
+		BufferItems: sceneCacheBufferItems,
+	})
+}
+
+const (
+	sceneCacheNumCounters = 10_000
+	sceneCacheMaxCost     = 1_000
+	sceneCacheBufferItems = 64
+)
 
 // ParsedScene holds the fields parsed from a raw search string.
 type ParsedScene struct {
@@ -103,7 +157,7 @@ func (s *ParsedSceneSource) SearchScenes(ctx context.Context, q scene.SearchQuer
 	}
 
 	sc := s.buildScene(ctx, parsed, raw)
-	s.cache.Store(sc.GUID, sc)
+	s.put(sc)
 	s.logger.Debug("parsedscene: synthesized scene",
 		"rating_key", sc.GUID,
 		"title", sc.Title,
@@ -116,6 +170,60 @@ func (s *ParsedSceneSource) SearchScenes(ctx context.Context, q scene.SearchQuer
 	return scene.SearchResult{Scenes: []scene.Scene{sc}, Total: 1}, true, nil
 }
 
+// GetCollectionChildren implements provider.CollectionSource. Members are
+// synthesized scenes (from this source's cache) that belong to the named
+// collection; limit/page are 1-based paging hints. Unknown collections
+// return found=false.
+func (s *ParsedSceneSource) GetCollectionChildren(_ context.Context, id string, limit, page int) (scene.SearchResult, bool, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return scene.SearchResult{}, false, nil
+	}
+
+	var members []scene.Scene
+	s.cache.IterValues(func(sc scene.Scene) bool {
+		for _, c := range sc.Collections {
+			if provider.CollectionRatingKey(c.Name) == id {
+				members = append(members, sc)
+
+				break
+			}
+		}
+
+		return false
+	})
+	if len(members) == 0 {
+		return scene.SearchResult{}, false, nil
+	}
+
+	sort.Slice(members, func(i, j int) bool { return members[i].GUID < members[j].GUID })
+
+	total := len(members)
+	start, end := pageWindow(total, limit, page)
+
+	return scene.SearchResult{Scenes: members[start:end], Total: total}, true, nil
+}
+
+// pageWindow returns [start,end) for 1-based page + limit paging, clamped.
+func pageWindow(total, limit, page int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	start := 0
+	if limit > 0 {
+		start = (page - 1) * limit
+	}
+	if start > total {
+		start = total
+	}
+	end := total
+	if limit > 0 && start+limit < end {
+		end = start + limit
+	}
+
+	return start, end
+}
+
 // GetSceneByID implements provider.SceneSource. Scenes synthesized by
 // SearchScenes are returned from cache; unknown ids are not found.
 func (s *ParsedSceneSource) GetSceneByID(_ context.Context, id string) (scene.Scene, bool, error) {
@@ -123,13 +231,21 @@ func (s *ParsedSceneSource) GetSceneByID(_ context.Context, id string) (scene.Sc
 	if id == "" {
 		return scene.Scene{}, false, nil
 	}
-	if cached, ok := s.cache.Load(id); ok {
-		if sc, ok := cached.(scene.Scene); ok {
-			return sc, true, nil
-		}
+	if sc, ok := s.cache.Get(id); ok {
+		return sc, true, nil
 	}
 
 	return scene.Scene{}, false, nil
+}
+
+func (s *ParsedSceneSource) put(sc scene.Scene) {
+	if s.ttl > 0 {
+		s.cache.SetWithTTL(sc.GUID, sc, sceneCacheCost, s.ttl)
+	} else {
+		s.cache.Set(sc.GUID, sc, sceneCacheCost)
+	}
+	// Ristretto applies sets asynchronously; make the entry visible.
+	s.cache.Wait()
 }
 
 func siteName(site *scene.Site) string {

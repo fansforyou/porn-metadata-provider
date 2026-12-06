@@ -34,6 +34,17 @@ type SceneSource interface {
 	GetSceneByID(ctx context.Context, id string) (sc scene.Scene, found bool, err error)
 }
 
+// CollectionSource is optionally implemented by a SceneSource that can serve
+// collection membership for the Plex `collection` feature. Sources that emit
+// scene.Collections typically implement this so the provider can serve
+// /library/collections/{guid}/children without any provider-side state.
+type CollectionSource interface {
+	// GetCollectionChildren returns member scenes for the collection id
+	// (scene.Collection name/GUID key), best-first. found is false when the
+	// collection is unknown. limit/0 and page/0 mean source defaults.
+	GetCollectionChildren(ctx context.Context, id string, limit, page int) (scene.SearchResult, bool, error)
+}
+
 // MatchClassifier is optionally implemented by a SceneSource that only handles
 // a subset of match queries. A classifier that reports CanMatch=false must
 // return no results for that query without an upstream lookup. Sources that
@@ -65,6 +76,27 @@ func (f *FallthroughSceneSource) SearchScenes(ctx context.Context, q scene.Searc
 		if err != nil {
 			return scene.SearchResult{}, false, fmt.Errorf("failed to search scenes with fallthrough: %w", err)
 		} else if found {
+			return result, true, nil
+		}
+	}
+
+	return scene.SearchResult{}, false, nil
+}
+
+// GetCollectionChildren implements CollectionSource by trying each inner
+// source that supports collections, returning the first that has the
+// collection. Sources without collection support are skipped.
+func (f *FallthroughSceneSource) GetCollectionChildren(ctx context.Context, id string, limit, page int) (scene.SearchResult, bool, error) {
+	for _, sceneSource := range f.sceneSources {
+		collectionSource, ok := sceneSource.(CollectionSource)
+		if !ok {
+			continue
+		}
+		result, found, err := collectionSource.GetCollectionChildren(ctx, id, limit, page)
+		if err != nil {
+			return scene.SearchResult{}, false, fmt.Errorf("failed to retrieve collection children with fallthrough: %w", err)
+		}
+		if found {
 			return result, true, nil
 		}
 	}
