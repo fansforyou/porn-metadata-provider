@@ -168,12 +168,12 @@ func NewService(slug string, title string, source SceneSource, opts ...Option) (
 
 	// identifier is dev-mode dependent, so assign after running options
 	s := &Service{
-		source:      source,
-		title:       title,
-		version:     ProviderVersion,
-		pageSize:    DefaultPageSize,
-		basePath:    normalizeBasePath(slug),
-		logger: slog.Default(),
+		source:   source,
+		title:    title,
+		version:  ProviderVersion,
+		pageSize: DefaultPageSize,
+		basePath: normalizeBasePath(slug),
+		logger:   slog.Default(),
 	}
 	for _, o := range opts {
 		o(s)

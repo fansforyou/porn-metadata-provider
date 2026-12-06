@@ -20,8 +20,8 @@ import (
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/onlyfans"
-	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/parsedscene"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
