@@ -28,18 +28,21 @@ Plex-facing provider that routes each file to exactly one source.
 - everything else → PornDB.
 
 The source that claims a file is the only one asked; a miss is not retried on
-another source. Combined rating keys are prefixed with the source name
+another provider. Within the PornDB provider, a PornDB miss is retried by a
+parsed-scene fallthrough (see below); it is not retried on another provider.
+Combined rating keys are prefixed with the source name
 (`onlyfans-...`, `pmvhaven-...`, `porndb-...`) so metadata refresh requests are
 routed back to the same source. The paths below show the `/porndb` prefix; use
 `/pmvhaven`, `/onlyfans`, `/all`, or a provider mounted at the root would omit
 it.
 
-- `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match` features)
-- `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`
-- `GET /porndb/library/metadata/{ratingKey}` — full movie metadata for a PornDB scene (ratingKey = PornDB scene UUID)
+- `GET /porndb` — MediaProvider definition (`movie` type 1, `metadata` + `match`, plus `collection` only on providers that serve collections — PornDB and combined `/all`)
+- `POST /porndb/library/metadata/matches` — match feature: search PornDB scenes by title (falling back to filename) and optional year; the `guid` hint is used for a direct lookup only when it is this provider's own `{scheme}://movie/{id}` GUID, and otherwise falls back to the title search; `manual=1` returns a ranked list, otherwise the best match; paging via `X-Plex-Container-Start` / `X-Plex-Container-Size`; when PornDB has no match, a synthesized scene parsed from the search is returned (see "PornDB match fallthrough" below)
+- `GET /porndb/library/metadata/{ratingKey}` — full movie metadata for a PornDB scene (ratingKey = PornDB scene UUID, or a synthesized `parsed-...` key from the match fallthrough)
 - `GET /porndb/library/metadata/{ratingKey}/images` — all image assets
 - `GET /porndb/library/metadata/{ratingKey}/children` and `/grandchildren` — empty paged responses (movies have no children)
 - `POST /all/library/metadata/matches` — combined match using the routing rules above
+- `GET /porndb/library/collections/{guid}/children` (and `/all/...`) — members of a `Collection`, returned for scenes that belong to one; unknown collections return an empty page
 - `GET /health` — liveness check shared by all providers
 
 Multiple providers can share one listener. Each provider's identifier, title,
@@ -74,6 +77,83 @@ The PornDB provider identifier / GUID scheme is
 provider slug with `provider.ProviderIdentifier("porndb", false)`, which
 returns `(string, error)`. With dev mode enabled, the identifier gains a
 `.development` suffix.
+
+### PornDB match fallthrough
+
+The PornDB provider tries The PornDB first. When PornDB returns no match for
+an ordinary scene search, a fallthrough source —
+`parsedscene.ParsedSceneSource` (`internal/provider/parsedscene`, a
+`provider.SceneSource` not tied to any one backend; it only borrows the
+PornDB performer resolver) — synthesizes a scene from the given search
+itself instead of returning no match. It still returns no match for
+non-ordinary searches (OnlyFans/PMV classifications) and for an empty search.
+
+The parsed scene carries the **date**, **actors**, **studio**, and **title**
+extracted from the raw search. Raw `filename` is preferred, then the raw
+title, then the normalized query title; directory and file extension are
+stripped; results from all available strings are merged. Canonical layout
+(segments separated by ` - `, en-dash/em-dash `–`/`—`, or `|`; date
+`YYYY-MM-DD` in any segment, also `YYYYMMDD`, `YYYY.MM.DD`, `YYYY/MM/DD`,
+`YYYY MM DD`, or `(YYYY-MM-DD)`; a `year` match field is used when no date
+is in the text):
+
+```
+Studio - Actors - Date - Title
+```
+
+Examples that match:
+
+```
+Brazzers - Kristen Scott - 2024-01-15 - Scene Title
+Brazzers - Kristen Scott, Riley Reid - 2024-01-15 - Scene Title
+Brazzers - 2024-01-15 - Kristen Scott - Scene Title
+Brazzers - Kristen Scott - Scene Title - 2024-01-15
+/path/to/Brazzers - Kristen Scott - 2024-01-15 - Scene Title.mp4
+```
+
+Details:
+
+- **Studio** is the first segment, **title** the last; everything in between
+  is **actors**; with fewer segments, fields are filled gracefully
+  (`Studio - Title`, or title only).
+- **Actors** are comma-, semicolon-, `&`-, `+`-, or ` and `-separated within
+  their segment; order is preserved. When a segment is a **comma-, `;`-, or
+  ` and `-separated actor list** (`actor1, actor2`), it is taken as the actor
+  slot and everything after it is the **title, rejoined with ` - `**, so a
+  title that itself contains ` - ` survives (e.g. `Studio - Date - actor1,
+  actor2 - Part One - Scene 3` → title `Part One - Scene 3`; a stray
+  non-list segment after the actor list is not swallowed into cast).
+- The strict `Studio - YYYY-MM-DD - actor1, actor2 - Title` ordering is
+  simply a special case of the above (ISO `YYYY-MM-DD`, comma actors); other
+  orderings, separators, and date positions still parse.
+- A segment can instead carry an explicit label — `Studio:`, `Site:`,
+  `Actors:`, `Performer:`, `Performers:`, `Cast:`, `Title:`, `Date:` — which
+  takes precedence over position.
+- A scene-release style `Studio.2024.01.15.Title` (dots, no dashes) is
+  recognized too.
+- **Actors** are looked up through the **PornDB performer resolver**
+  (`porndb.PerformerResolver`, backed by `GET /performers/{identifier}` with
+  the slugified name and caching), concurrently, order-preserving; a match
+  carries performer pictures (`face`/`thumbnail`/`image`), and an actor that
+  cannot be resolved is kept by name without pictures.
+- The synthesized scene's `studio` comes from the parsed studio, its
+  `originallyAvailableAt`/`year` from the parsed date, its `title` from the
+  parsed title, and `Role` from the resolved actors. No artwork, description,
+  or tags are synthesized.
+- **Collection**: synthesized scenes are placed in a **`Matched by Filename`**
+  collection. The scene carries a Plex `Collection` membership
+  `{guid, key, tag: "Matched by Filename"}` (`tag` is the collection name;
+  `key` is `/library/collections/collection-matched-by-filename/children`),
+  and the provider advertises the Plex **`collection`** feature
+  (`/library/collections`); `collection` is advertised **only** for providers
+  that serve it (PornDB + combined `/all`, `provider.WithCollections(true)`),
+  not OnlyFans/PMVHaven. `GET {base}/library/collections/collection-matched-by-filename/children`
+  returns the members seen so far (tracked per provider in memory). Scenes
+  that come from PornDB itself are not in this collection.
+- **Rating key**: `parsed-<16 hex chars>`, a stable hash of the parsed
+  fields (title, studio, actors, date), rating-key-safe. Synthesized scenes
+  are cached in memory and returned by `GET .../library/metadata/{ratingKey}`;
+  unknown ids are not found.
 
 The PMVHaven provider identifier / GUID scheme is
 `tv.plex.agents.custom.fansforyou.pmvhaven` (`.development` appended in dev

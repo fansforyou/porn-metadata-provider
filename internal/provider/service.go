@@ -73,6 +73,8 @@ type Service struct {
 	basePath   string
 	logger     *slog.Logger
 	devMode    bool
+	// collections indicates the provider serves the Plex `collection` feature.
+	collections bool
 }
 
 // Option configures a Service.
@@ -112,6 +114,27 @@ func WithDevMode(devMode bool) Option {
 	return func(s *Service) {
 		s.devMode = devMode
 	}
+}
+
+// WithCollections controls whether the provider advertises the Plex
+// `collection` feature and serves collections. Default false; enable only for
+// providers whose scenes can carry collection membership.
+func WithCollections(enabled bool) Option {
+	return func(s *Service) {
+		s.collections = enabled
+	}
+}
+
+func (s *Service) features() []plex.Feature {
+	features := []plex.Feature{
+		{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
+		{Type: plex.FeatureMatch, Key: MatchFeaturePath},
+	}
+	if s.collections {
+		features = append(features, plex.Feature{Type: plex.FeatureCollection, Key: CollectionsKeyPrefix})
+	}
+
+	return features
 }
 
 func normalizeBasePath(p string) string {
@@ -199,10 +222,7 @@ func (s *Service) Provider() plex.MediaProviderResponse {
 			// Feature keys are relative to the provider root URL that Plex
 			// was configured with (for example http://host:3000/porndb), so
 			// they must not include the mount prefix.
-			Feature: []plex.Feature{
-				{Type: plex.FeatureMetadata, Key: MetadataFeaturePath},
-				{Type: plex.FeatureMatch, Key: MatchFeaturePath},
-			},
+			Feature: s.features(),
 		},
 	}
 }
@@ -277,6 +297,7 @@ func (s *Service) Match(ctx context.Context, req plex.MatchRequest, paging plex.
 
 	result, found, effectiveQ, err := s.searchWithFallback(ctx, scene.SearchQuery{
 		Title:      query,
+		RawTitle:   strings.TrimSpace(req.Title),
 		Year:       year,
 		Filename:   filename,
 		Guid:       req.Guid,
@@ -842,11 +863,13 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, matc
 		if !hasUsableGUID(sc) {
 			continue
 		}
+		var item plex.Metadata
 		if match {
-			md = append(md, SceneToPlexMatch(sc, s.identifier, s.logger))
+			item = SceneToPlexMatch(sc, s.identifier, s.logger)
 		} else {
-			md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
+			item = SceneToPlexMetadata(sc, s.identifier, s.logger)
 		}
+		md = append(md, item)
 	}
 
 	return plex.MediaContainer{
@@ -856,6 +879,45 @@ func (s *Service) page(scenes []scene.Scene, total int, paging plex.Paging, matc
 		Size:       len(md),
 		Metadata:   md,
 	}
+}
+
+// CollectionChildren returns the members of a collection (Plex `collection`
+// feature key target), delegating to the scene source's CollectionSource
+// capability. Unknown collections and sources without collection support
+// return an empty page. Service keeps no collection state.
+func (s *Service) CollectionChildren(ctx context.Context, id string, paging plex.Paging) plex.MediaContainer {
+	id = strings.TrimSpace(id)
+	empty := s.container(nil, 0, paging)
+
+	collectionSource, ok := s.source.(CollectionSource)
+	if !ok {
+		return empty
+	}
+
+	result, found, err := collectionSource.GetCollectionChildren(ctx, id, paging.Size, paging.Start+1)
+	if err != nil {
+		s.logger.Debug("collection children lookup failed", "id", id, "err", err)
+
+		return empty
+	}
+	if !found {
+		return empty
+	}
+
+	md := make([]plex.Metadata, 0, len(result.Scenes))
+	for _, sc := range result.Scenes {
+		if !hasUsableGUID(sc) {
+			continue
+		}
+		md = append(md, SceneToPlexMetadata(sc, s.identifier, s.logger))
+	}
+
+	total := result.Total
+	if total < len(md) {
+		total = len(md)
+	}
+
+	return s.container(md, total, plex.Paging{Start: 0, Size: s.pageSizeOrDefault()})
 }
 
 func (s *Service) container(md []plex.Metadata, total int, paging plex.Paging) plex.MediaContainer {

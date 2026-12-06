@@ -66,6 +66,12 @@ func mountFeatures(mux *http.ServeMux, svc *Service) {
 	mux.HandleFunc("GET "+metadataPath+"/{ratingKey}/images", svc.handleImages)
 	mux.HandleFunc("GET "+metadataPath+"/{ratingKey}/children", svc.handleChildren)
 	mux.HandleFunc("GET "+metadataPath+"/{ratingKey}/grandchildren", svc.handleChildren)
+	mux.HandleFunc("GET "+svc.FeaturePath(CollectionsKeyPrefix)+"/{guid}/children", svc.handleCollectionChildren)
+}
+
+func (s *Service) handleCollectionChildren(w http.ResponseWriter, r *http.Request) {
+	paging := requestPaging(r, s.pageSizeOrDefault())
+	writeJSON(w, http.StatusOK, map[string]plex.MediaContainer{"MediaContainer": s.CollectionChildren(r.Context(), r.PathValue("guid"), paging)})
 }
 
 func (s *Service) handleMatch(w http.ResponseWriter, r *http.Request) {

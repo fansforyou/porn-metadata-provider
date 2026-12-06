@@ -721,6 +721,37 @@ var _ = Describe("matchQuery", func() {
 	)
 })
 
+var _ = Describe("Provider feature gating", func() {
+	featureTypes := func(svc *Service) []string {
+		var out []string
+		for _, f := range svc.Provider().MediaProvider.Feature {
+			out = append(out, f.Type)
+		}
+		return out
+	}
+
+	It("advertises collection only when WithCollections is enabled", func() {
+		plain, err := NewService("porndb", "PornDB", stubSceneSource{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(featureTypes(plain)).To(ConsistOf("metadata", "match"))
+		Expect(featureTypes(plain)).NotTo(ContainElement("collection"))
+
+		withCollections, err := NewService("porndb", "PornDB", stubSceneSource{}, WithCollections(true))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(featureTypes(withCollections)).To(ContainElement("collection"))
+	})
+})
+
+type stubSceneSource struct{}
+
+func (stubSceneSource) SearchScenes(ctx context.Context, q scene.SearchQuery) (scene.SearchResult, bool, error) {
+	return scene.SearchResult{}, false, nil
+}
+
+func (stubSceneSource) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool, error) {
+	return scene.Scene{}, false, nil
+}
+
 var _ = Describe("titleFromFilename", func() {
 	DescribeTable("derives a title from a path",
 		func(in, want string) {

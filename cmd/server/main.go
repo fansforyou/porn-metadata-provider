@@ -20,9 +20,11 @@ import (
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/onlyfans"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/parsedscene"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/pmvhaven"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
+	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	oapicache "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache"
@@ -157,19 +159,26 @@ func buildPMVHaven(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 }
 
 // buildPornDB builds a PornDB source and service. The bool is false if this provider is not enabled.
-func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver) (*porndb.Source, *provider.Service, bool, error) {
+func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver, sceneCache *ristretto.Cache[string, scene.Scene]) (provider.SceneSource, provider.MatchClassifier, *provider.Service, bool, error) {
 	if !cfg.providerEnabled(providerPornDB) {
-		return nil, nil, false, nil
+		return nil, nil, nil, false, nil
 	}
 
 	pornDBSource := porndb.NewSource(logger, oapiClient, performerResolver)
 
-	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", pornDBSource, cfg, logger)
+	// Fall through to a synthesized scene parsed from the raw search when
+	// PornDB itself has no match. The scene cache is size-bounded + TTL'd
+	// and injected (see buildServices).
+	parsedSceneSource := parsedscene.NewParsedSceneSource(logger, performerResolver, sceneCache)
+
+	fallthroughSource := provider.NewFallthroughSceneSource(pornDBSource, parsedSceneSource)
+
+	porndbProvider, err := newProviderService(providerPornDB, "The FansForYou PornDB Provider", fallthroughSource, cfg, logger, provider.WithCollections(true))
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
+		return nil, nil, nil, false, fmt.Errorf("failed to construct PornDB provider service: %w", err)
 	}
 
-	return pornDBSource, porndbProvider, true, nil
+	return fallthroughSource, pornDBSource, porndbProvider, true, nil
 }
 
 func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, performerLookupCache *ristretto.Cache[string, oapicache.CachedPerformer]) ([]*provider.Service, error) { // The PornDB API configuration.
@@ -214,14 +223,9 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		logger.Info("OnlyFans is not enabled as a provider")
 	}
 
-	pornDBSource, pornDBService, pornDBEnabled, err := buildPornDB(cfg, logger, oapiClient, performerResolver)
+	routes, services, err = appendPornDB(cfg, logger, oapiClient, performerResolver, routes, services)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct PornDB source and service: %w", err)
-	} else if pornDBEnabled {
-		routes = append(routes, router.NewRoute(routePornDB, pornDBSource, pornDBSource))
-		services = append(services, pornDBService)
-	} else {
-		logger.Info("PornDB is not enabled as a provider")
+		return nil, err
 	}
 
 	combinedProvider, err := buildCombinedProvider(routes, cfg, logger)
@@ -232,6 +236,35 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 	services = append(services, combinedProvider)
 
 	return services, nil
+}
+
+func appendPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver, routes []router.Route, services []*provider.Service) ([]router.Route, []*provider.Service, error) {
+	sceneCache, err := buildSceneCache()
+	if err != nil {
+		return nil, nil, err
+	}
+	// sceneCache is owned for the provider's lifetime; it is not closed here.
+
+	pornDBSource, pornDBMatchClassifier, pornDBService, pornDBEnabled, err := buildPornDB(cfg, logger, oapiClient, performerResolver, sceneCache)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to construct PornDB source and service: %w", err)
+	} else if pornDBEnabled {
+		routes = append(routes, router.NewRoute(routePornDB, pornDBSource, pornDBMatchClassifier))
+		services = append(services, pornDBService)
+	} else {
+		logger.Info("PornDB is not enabled as a provider")
+	}
+
+	return routes, services, nil
+}
+
+func buildSceneCache() (*ristretto.Cache[string, scene.Scene], error) {
+	cache, err := parsedscene.BuildSceneCache()
+	if err != nil {
+		return nil, fmt.Errorf("failed to construct parsed-scene cache: %w", err)
+	}
+
+	return cache, nil
 }
 
 // buildCombinedProvider builds the combined router provider that exposes one
@@ -250,7 +283,7 @@ func buildCombinedProvider(routes []router.Route, cfg Config, logger *slog.Logge
 		return nil, fmt.Errorf("failed to construct combined source: %w", err)
 	}
 
-	combinedProvider, err := newProviderService("all", "The FansForYou Combined Provider", routerSource, cfg, logger)
+	combinedProvider, err := newProviderService("all", "The FansForYou Combined Provider", routerSource, cfg, logger, provider.WithCollections(true))
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct combined provider service: %w", err)
 	}
@@ -259,8 +292,10 @@ func buildCombinedProvider(routes []router.Route, cfg Config, logger *slog.Logge
 }
 
 // newProviderService builds one Plex-facing provider from a scene source.
-func newProviderService(slug, title string, source provider.SceneSource, cfg Config, logger *slog.Logger) (*provider.Service, error) {
-	return provider.NewService(slug, title, source, provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode))
+func newProviderService(slug, title string, source provider.SceneSource, cfg Config, logger *slog.Logger, opts ...provider.Option) (*provider.Service, error) {
+	base := []provider.Option{provider.WithLogger(logger), provider.WithDevMode(cfg.DevMode)}
+
+	return provider.NewService(slug, title, source, append(base, opts...)...)
 }
 
 // logProviderEndpoints logs where each provider and its match endpoint are
