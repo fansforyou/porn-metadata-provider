@@ -17,14 +17,14 @@ import (
 
 // Source is a SceneSource backed by The PornDB API (api.theporndb.net).
 type Source struct {
-	client            *openapi.Client
+	client            Client
 	logger            *slog.Logger
 	performerResolver PerformerResolver
 }
 
 // NewSource constructs a Source backed by a PornDB OpenAPI client. logger
 // receives diagnostics and must be non-nil.
-func NewSource(logger *slog.Logger, client *openapi.Client, performerResolver PerformerResolver) *Source {
+func NewSource(logger *slog.Logger, client Client, performerResolver PerformerResolver) *Source {
 	return &Source{client: client, logger: logger, performerResolver: performerResolver}
 }
 

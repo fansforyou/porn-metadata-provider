@@ -50,13 +50,13 @@ func NewPornDBPerformerResolver(logger *slog.Logger, lookup PerformerLookup) Per
 // openAPIPerformerLookup implements PerformerLookup using the generated
 // PornDB OpenAPI client.
 type openAPIPerformerLookup struct {
-	client *openapi.Client
+	client Client
 	logger *slog.Logger
 }
 
 // NewOpenAPIPerformerLookup builds a PerformerLookup backed by a PornDB
 // OpenAPI client. logger must be non-nil.
-func NewOpenAPIPerformerLookup(client *openapi.Client, logger *slog.Logger) PerformerLookup {
+func NewOpenAPIPerformerLookup(client Client, logger *slog.Logger) PerformerLookup {
 	return openAPIPerformerLookup{client: client, logger: logger}
 }
 

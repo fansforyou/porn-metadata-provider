@@ -26,7 +26,6 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/router"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 
-	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	oapicache "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache"
 	oapiristretto "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi/cache/ristretto"
 )
@@ -159,7 +158,7 @@ func buildPMVHaven(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 }
 
 // buildPornDB builds a PornDB source and service. The bool is false if this provider is not enabled.
-func buildPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver, sceneCache *ristretto.Cache[string, scene.Scene]) (provider.SceneSource, provider.MatchClassifier, *provider.Service, bool, error) {
+func buildPornDB(cfg Config, logger *slog.Logger, oapiClient porndb.Client, performerResolver porndb.PerformerResolver, sceneCache *ristretto.Cache[string, scene.Scene]) (provider.SceneSource, provider.MatchClassifier, *provider.Service, bool, error) {
 	if !cfg.providerEnabled(providerPornDB) {
 		return nil, nil, nil, false, nil
 	}
@@ -241,7 +240,7 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 	return services, nil
 }
 
-func appendPornDB(cfg Config, logger *slog.Logger, oapiClient *openapi.Client, performerResolver porndb.PerformerResolver, routes []router.Route, services []*provider.Service) ([]router.Route, []*provider.Service, error) {
+func appendPornDB(cfg Config, logger *slog.Logger, oapiClient porndb.Client, performerResolver porndb.PerformerResolver, routes []router.Route, services []*provider.Service) ([]router.Route, []*provider.Service, error) {
 	sceneCache, err := buildSceneCache()
 	if err != nil {
 		return nil, nil, err
