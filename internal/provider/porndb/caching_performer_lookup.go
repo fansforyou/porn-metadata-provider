@@ -14,7 +14,7 @@ import (
 
 // DefaultPerformerCacheTTL is how long a performer lookup (hit or miss) is
 // cached before re-querying PornDB.
-const DefaultPerformerCacheTTL = 15 * time.Minute
+const DefaultPerformerCacheTTL = 6 * time.Hour
 
 const performerCacheCost = 1
 
