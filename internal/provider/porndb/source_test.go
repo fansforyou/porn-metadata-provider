@@ -42,7 +42,7 @@ func newMockPornDBWithLogger(logger *slog.Logger, handler http.HandlerFunc) *Sou
 	return NewSource(logger, oapiClient, performerResolver)
 }
 
-func buildOAPIClient(srv *httptest.Server) (*openapi.Client, error) {
+func buildOAPIClient(srv *httptest.Server) (Client, error) {
 	GinkgoHelper()
 
 	return BuildOAPIClient(http.DefaultClient, 5*time.Second, srv.URL, "test-token")

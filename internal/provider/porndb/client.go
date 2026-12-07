@@ -9,8 +9,10 @@ import (
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 )
 
-// BuildOAPIClient builds an OpenAPI client used to access the PornDB API.
-func BuildOAPIClient(httpClient pmpht.Doer, httpTimeout time.Duration, baseURL string, token string, ogenOptions ...openapi.ClientOption) (*openapi.Client, error) {
+// BuildOAPIClient builds an OpenAPI client used to access the PornDB API,
+// rate-limited to RateLimitMaxRequests per RateLimitWindow, delegating to the
+// generated OpenAPI client.
+func BuildOAPIClient(httpClient pmpht.Doer, httpTimeout time.Duration, baseURL string, token string, ogenOptions ...openapi.ClientOption) (Client, error) {
 	ogenOpts := make([]openapi.ClientOption, 0, len(ogenOptions)+1)
 	ogenOpts = append(ogenOpts, ogenOptions...)
 	ogenOpts = append(ogenOpts, openapi.WithClient(pmpoht.GuardedHTTPClient(httpClient, httpTimeout)))
@@ -20,5 +22,5 @@ func BuildOAPIClient(httpClient pmpht.Doer, httpTimeout time.Duration, baseURL s
 		return nil, fmt.Errorf("failed to create PornDB OAPI client: %w", err)
 	}
 
-	return oapiClient, nil
+	return NewRateLimitingClient(oapiClient), nil
 }
