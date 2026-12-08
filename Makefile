@@ -27,7 +27,7 @@ download-spec:
 	@mkdir -p $(SPEC_DIR)
 	@tmp=$$(mktemp '$(SPEC_DIR)/.download.XXXXXX'); \
 	trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
-	curl -fsSL '$(SPEC_URL)' -o "$$tmp"; \
+	curl -fsSL -A 'fansforyou-porn-metadata-provider' '$(SPEC_URL)' -o "$$tmp"; \
 	mv "$$tmp" $(ORIGINAL_SPEC)
 
 # Download and repair the upstream spec into the gitignored fixed file.

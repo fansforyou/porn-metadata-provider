@@ -28,8 +28,6 @@ const (
 	DefaultBaseURL = "https://pmvhaven.com"
 	// APIPath is appended to DefaultBaseURL.
 	APIPath = "/api/videos"
-	// UserAgent is sent with requests to PMVHaven.
-	UserAgent = "fansforyou-porn-metadata-provider"
 	// maxResponseBytes bounds response parsing.
 	maxResponseBytes = 16 << 20
 )
@@ -246,7 +244,6 @@ func (s *Source) getJSON(ctx context.Context, endpoint string, query url.Values,
 		return false, fmt.Errorf("failed to create PMVHaven request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", UserAgent)
 
 	s.logger.Debug("pmvhaven: http request", "method", req.Method, "url", requestURL)
 

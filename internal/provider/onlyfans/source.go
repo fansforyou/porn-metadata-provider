@@ -27,7 +27,7 @@ const (
 	// APIKeyHeader is required by OnlyFans API.
 	APIKeyHeader = "x-api-key"
 	// UserAgent is sent with requests.
-	UserAgent = "fansforyou-porn-metadata-provider"
+	UserAgent = pmpht.UserAgent
 	// maxResponseBytes bounds response parsing.
 	maxResponseBytes = 16 << 20
 )
@@ -423,7 +423,6 @@ func (s *Source) getJSON(ctx context.Context, endpoint string, query url.Values,
 		return false, fmt.Errorf("failed to create OnlyFans request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", UserAgent)
 	if s.apiKey != "" {
 		req.Header.Set(APIKeyHeader, s.apiKey)
 	}

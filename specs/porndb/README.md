@@ -82,7 +82,7 @@ Everything else (all `$ref`s resolve; no other duplicate parameters) validates.
 ## Manual commands
 
 ```bash
-curl -fsSL 'https://api.theporndb.net/specs?openapi.json' -o specs/porndb/porndb-specs.original.json
+curl -fsSL -A 'fansforyou-porn-metadata-provider' 'https://api.theporndb.net/specs?openapi.json' -o specs/porndb/porndb-specs.original.json
 go run ./scripts/fixporndbspec specs/porndb/porndb-specs.original.json specs/porndb/porndb-specs.fixed.json
 go tool ogen -clean -package openapi -target internal/provider/porndb/openapi specs/porndb/porndb-specs.fixed.json
 ```
