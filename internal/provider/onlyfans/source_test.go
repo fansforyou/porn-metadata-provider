@@ -56,7 +56,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		res, found, err := src.SearchScenes(context.Background(), sceneSearchQuery("/pmvs/OnlyFans - Petittits - 2022-02-10 - 268440502 - Dirty Talk and POV.mp4"))
@@ -99,7 +99,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		res, found, err := src.SearchScenes(context.Background(), sceneSearchQuery("/pmvs/OnlyFans - Petittits - 2022-02-10 - 268440502 - Dirty Talk and POV.mp4"))
@@ -110,7 +110,7 @@ var _ = Describe("OnlyFans Source", func() {
 
 	DescribeTable("CanMatch requires OnlyFans filename shape",
 		func(query scene.SearchQuery, want bool) {
-			src, err := NewSource(testLogger(), DefaultBaseURL, "secret", "", http.DefaultClient, time.Second)
+			src, err := NewSource(testLogger(), DefaultBaseURL, "secret", "", http.DefaultClient, time.Second, &fakePerformerResolver{})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(src.CanMatch(query)).To(Equal(want))
 		},
@@ -121,7 +121,7 @@ var _ = Describe("OnlyFans Source", func() {
 	)
 
 	It("returns a cached match", func() {
-		src, err := NewSource(testLogger(), "", "secret", "", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), "", "secret", "", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 		sc := sceneScene("Petittits-268440502", "Dirty Talk and POV")
 		src.cache.Store(sc.GUID, sc)
@@ -138,7 +138,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "", "", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "", "", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		const id = "Petittits-268440502-d20220210"
@@ -178,7 +178,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		const id = "Petittits-268440502-d20220210"
@@ -208,7 +208,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		const legacyID = "Petittits-268440502"
@@ -228,7 +228,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		res, found, err := src.SearchScenes(context.Background(), sceneSearchQuery("/media/Some Movie (2022).mp4"))
@@ -247,7 +247,7 @@ var _ = Describe("OnlyFans Source", func() {
 		}))
 		defer srv.Close()
 
-		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second)
+		src, err := NewSource(testLogger(), srv.URL, "secret", "acct_1", http.DefaultClient, time.Second, &fakePerformerResolver{})
 		Expect(err).NotTo(HaveOccurred())
 
 		filenames := []string{

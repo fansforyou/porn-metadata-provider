@@ -120,12 +120,12 @@ func main() {
 }
 
 // buildOnlyFans builds the source and service for OnlyFans. The bool is false if this provider is not enabled.
-func buildOnlyFans(cfg Config, logger *slog.Logger, httpClient *http.Client) (*onlyfans.Source, *provider.Service, bool, error) {
+func buildOnlyFans(cfg Config, logger *slog.Logger, httpClient *http.Client, performerResolver porndb.PerformerResolver) (*onlyfans.Source, *provider.Service, bool, error) {
 	if !cfg.providerEnabled(providerOnlyFans) {
 		return nil, nil, false, nil
 	}
 
-	onlyfansSource, err := newOnlyFansSource(cfg, logger, httpClient)
+	onlyfansSource, err := newOnlyFansSource(cfg, logger, httpClient, performerResolver)
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("failed to construct OnlyFans source: %w", err)
 	}
@@ -215,7 +215,7 @@ func buildServices(cfg Config, logger *slog.Logger, httpClient *http.Client, per
 		logger.Info("PMV Haven is not enabled as a provider")
 	}
 
-	onlyFansSource, onlyFansService, onlyFansEnabled, err := buildOnlyFans(cfg, logger, httpClient)
+	onlyFansSource, onlyFansService, onlyFansEnabled, err := buildOnlyFans(cfg, logger, httpClient, performerResolver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build OnlyFans source and service: %w", err)
 	} else if onlyFansEnabled {
@@ -378,8 +378,8 @@ func newPMVHavenSource(cfg Config, logger *slog.Logger, httpClient *http.Client,
 	return source, nil
 }
 
-func newOnlyFansSource(cfg Config, logger *slog.Logger, httpClient *http.Client) (*onlyfans.Source, error) {
-	source, err := onlyfans.NewSource(logger, cfg.OnlyFansBaseURL, cfg.OnlyFansAPIKey, cfg.OnlyFansAcctID, httpClient, httpTimeout)
+func newOnlyFansSource(cfg Config, logger *slog.Logger, httpClient *http.Client, performerResolver porndb.PerformerResolver) (*onlyfans.Source, error) {
+	source, err := onlyfans.NewSource(logger, cfg.OnlyFansBaseURL, cfg.OnlyFansAPIKey, cfg.OnlyFansAcctID, httpClient, httpTimeout, performerResolver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct OnlyFans source: %w", err)
 	}

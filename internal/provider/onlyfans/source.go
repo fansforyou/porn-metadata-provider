@@ -17,6 +17,8 @@ import (
 	pmpht "github.com/fansforyou/porn-metadata-provider/internal/http"
 	pmpoht "github.com/fansforyou/porn-metadata-provider/internal/ogen/http"
 	"github.com/fansforyou/porn-metadata-provider/internal/provider"
+	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb"
+	porndbopenapi "github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
 	pmpurl "github.com/fansforyou/porn-metadata-provider/internal/url"
 )
@@ -36,18 +38,21 @@ var htmlTagPattern = regexp.MustCompile(`<[^>]*>`)
 
 // Source is a SceneSource backed by OnlyFans API.
 type Source struct {
-	baseURL *url.URL
-	apiKey  string
-	acctID  string
-	client  pmpht.Doer
-	logger  *slog.Logger
-	cache   sync.Map
+	baseURL           *url.URL
+	apiKey            string
+	acctID            string
+	client            pmpht.Doer
+	logger            *slog.Logger
+	cache             sync.Map
+	performerResolver porndb.PerformerResolver
 }
 
 // NewSource constructs an OnlyFans source. acctID is the connected account ID
 // returned by OnlyFans API account authentication, used for List Posts. It is
-// not required for public profile lookup or synthesized matching.
-func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient pmpht.Doer, httpTimeout time.Duration) (*Source, error) {
+// not required for public profile lookup or synthesized matching. The PornDB
+// performer resolver backfills missing or unavailable performer data; production
+// uses PornDB's caching performer lookup.
+func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient pmpht.Doer, httpTimeout time.Duration, performerResolver porndb.PerformerResolver) (*Source, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -70,11 +75,12 @@ func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient p
 	parsed.Fragment = ""
 
 	return &Source{
-		baseURL: parsed,
-		apiKey:  strings.TrimSpace(apiKey),
-		acctID:  strings.TrimSpace(acctID),
-		client:  pmpoht.GuardedHTTPClient(httpClient, httpTimeout),
-		logger:  logger,
+		baseURL:           parsed,
+		apiKey:            strings.TrimSpace(apiKey),
+		acctID:            strings.TrimSpace(acctID),
+		client:            pmpoht.GuardedHTTPClient(httpClient, httpTimeout),
+		logger:            logger,
+		performerResolver: performerResolver,
 	}, nil
 }
 
@@ -127,8 +133,8 @@ func (s *Source) CanMatch(q scene.SearchQuery) bool {
 }
 
 // GetSceneByID implements provider.SceneSource. IDs are `<account>-<postID>`.
-// Cached match results are returned; otherwise a scene is synthesized and
-// enriched with public creator data when possible.
+// Cached match results are returned; pictureless cached performers are retried
+// through PornDB. Otherwise a scene is synthesized and enriched when possible.
 func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -137,6 +143,11 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 
 	if cached, ok := s.cache.Load(id); ok {
 		if sc, ok := cached.(scene.Scene); ok {
+			for i := range sc.Performers {
+				sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
+			}
+			s.cache.Store(id, sc)
+
 			return sc, true, nil
 		}
 	}
@@ -170,6 +181,15 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 }
 
 func (s *Source) buildScene(ctx context.Context, name onlyFansName) (scene.Scene, bool) {
+	sc, matchedPost := s.buildSceneRaw(ctx, name)
+	for i := range sc.Performers {
+		sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
+	}
+
+	return sc, matchedPost
+}
+
+func (s *Source) buildSceneRaw(ctx context.Context, name onlyFansName) (scene.Scene, bool) {
 	user, _, err := s.getUser(ctx, name.accountID)
 	if err != nil {
 		s.logger.Debug("onlyfans: public profile lookup failed; using synthesized creator", "account", name.accountID, "err", err)
@@ -334,11 +354,21 @@ func (s *Source) getUser(ctx context.Context, username string) (user, bool, erro
 	if resp.StatusCode != 0 && resp.StatusCode != http.StatusOK {
 		return user{}, false, fmt.Errorf("OnlyFans returned statusCode %d: %s", resp.StatusCode, resp.Message)
 	}
-	if strings.TrimSpace(resp.Data.Username) == "" && strings.TrimSpace(resp.Data.Name) == "" && strings.TrimSpace(resp.Data.DisplayName) == "" && resp.Data.ID.String() == "" {
+	if !hasUserProfileData(resp.Data) {
 		return user{}, false, nil
 	}
 
 	return resp.Data, true, nil
+}
+
+func hasUserProfileData(u user) bool {
+	return strings.TrimSpace(u.Username) != "" ||
+		strings.TrimSpace(u.Name) != "" ||
+		strings.TrimSpace(u.DisplayName) != "" ||
+		u.ID.String() != "" ||
+		strings.TrimSpace(u.Avatar) != "" ||
+		strings.TrimSpace(u.AvatarThumbs.C50) != "" ||
+		strings.TrimSpace(u.AvatarThumbs.C144) != ""
 }
 
 func (s *Source) getPost(ctx context.Context, postID string) (post, bool, error) {
@@ -497,12 +527,16 @@ func (s *Source) mapPost(p post, u user, name onlyFansName) scene.Scene {
 		title = "OnlyFans post " + postID
 	}
 
+	// Prefer public profile data, then artwork embedded in the post's author.
+	creator := withAuthorPicture(u, p.Author)
+	creator = withAuthorIdentity(creator, p.Author)
+
 	sc := scene.Scene{
 		Title:       title,
 		Description: stringPtr(strings.TrimSpace(stripHTML(p.Text))),
 		Date:        parseDate(p.PostedAt),
-		Site:        &scene.Site{Name: displayName(u, accountID)},
-		Performers:  []scene.Performer{performer(u, accountID)},
+		Site:        &scene.Site{Name: displayName(creator, accountID)},
+		Performers:  []scene.Performer{performer(creator, accountID)},
 		Tags:        []string{"OnlyFans"},
 	}
 	if sc.Date == nil {
@@ -540,6 +574,111 @@ func performer(u user, fallback string) scene.Performer {
 	face := pmpurl.URLPtr(u.AvatarThumbs.C50)
 
 	return scene.Performer{Name: displayName(u, fallback), ImageURL: avatar, ThumbnailURL: thumb, FaceURL: face}
+}
+
+func (s *Source) resolvePerformerPicture(ctx context.Context, p scene.Performer) scene.Performer {
+	if scenePerformerHasPicture(p) {
+		return p
+	}
+
+	name := strings.TrimSpace(p.Name)
+	if name == "" {
+		return p
+	}
+
+	resolved, ok, err := s.performerResolver.ResolvePerformer(ctx, pornDBPerformerResource(name))
+	if err != nil {
+		s.logger.Debug("onlyfans: PornDB performer lookup failed; keeping OnlyFans performer", "name", name, "err", err)
+
+		return p
+	}
+	if !ok {
+		s.logger.Debug("onlyfans: PornDB performer not found; keeping OnlyFans performer", "name", name)
+
+		return p
+	}
+
+	if p.ImageURL == nil {
+		p.ImageURL = resolved.ImageURL
+	}
+	if p.ThumbnailURL == nil {
+		p.ThumbnailURL = resolved.ThumbnailURL
+	}
+	if p.FaceURL == nil {
+		p.FaceURL = resolved.FaceURL
+	}
+
+	return p
+}
+
+func scenePerformerHasPicture(p scene.Performer) bool {
+	return p.ImageURL != nil || p.ThumbnailURL != nil || p.FaceURL != nil
+}
+
+func pornDBPerformerResource(name string) porndbopenapi.PerformerResource {
+	return porndbopenapi.PerformerResource{
+		Name:     porndbopenapi.NewOptString(name),
+		FullName: porndbopenapi.NewOptString(name),
+		Slug:     porndbopenapi.NewOptString(pornDBPerformerSlug(name)),
+	}
+}
+
+func pornDBPerformerSlug(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	var out strings.Builder
+	lastDash := false
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			out.WriteRune(r)
+			lastDash = false
+
+			continue
+		}
+		if out.Len() > 0 && !lastDash {
+			out.WriteByte('-')
+			lastDash = true
+		}
+	}
+
+	return strings.TrimSuffix(out.String(), "-")
+}
+
+// withAuthorPicture backfills missing profile-picture URLs from the post's
+// embedded author. Public profile lookups can fail, or return a profile with
+// no avatar, while post data still carries creator artwork.
+func withAuthorPicture(u, author user) user {
+	fillURLIfEmpty(&u.Avatar, author.Avatar)
+	fillURLIfEmpty(&u.AvatarThumbs.C50, author.AvatarThumbs.C50)
+	fillURLIfEmpty(&u.AvatarThumbs.C144, author.AvatarThumbs.C144)
+
+	return u
+}
+
+func withAuthorIdentity(u, author user) user {
+	fillStringIfEmpty(&u.Name, author.Name)
+	fillStringIfEmpty(&u.DisplayName, author.DisplayName)
+	fillStringIfEmpty(&u.Username, author.Username)
+
+	return u
+}
+
+func fillStringIfEmpty(dst *string, src string) {
+	if strings.TrimSpace(*dst) != "" || strings.TrimSpace(src) == "" {
+		return
+	}
+
+	*dst = src
+}
+
+func fillURLIfEmpty(dst *string, src string) {
+	if pmpurl.URLPtr(*dst) != nil {
+		return
+	}
+	if pmpurl.URLPtr(src) == nil {
+		return
+	}
+
+	*dst = src
 }
 
 func urlString(u *url.URL) string {
