@@ -95,6 +95,20 @@ func (c *RateLimitingClient) GetPerformer(ctx context.Context, params openapi.Ge
 	return c.inner.GetPerformer(ctx, params)
 }
 
+// ListPerformers lists and searches canonical performers.
+func (c *RateLimitingClient) ListPerformers(ctx context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error) {
+	if err := c.acquire(ctx); err != nil {
+		return nil, err
+	}
+
+	lister, ok := c.inner.(performerLister)
+	if !ok {
+		return &openapi.ListPerformersOK{}, nil
+	}
+
+	return lister.ListPerformers(ctx, params)
+}
+
 // acquire blocks until a request slot is available in the sliding window,
 // reserving it. It returns early with ctx.Err() if ctx is canceled.
 func (c *RateLimitingClient) acquire(ctx context.Context) error {

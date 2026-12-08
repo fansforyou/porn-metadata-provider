@@ -61,7 +61,18 @@ func NewOpenAPIPerformerLookup(client Client, logger *slog.Logger) PerformerLook
 }
 
 // GetPerformer implements PerformerLookup via GET /performers/{identifier}.
+// When direct identifier lookup finds no match, GET /performers can find a
+// canonical performer whose per-site name matches identifier.
 func (l openAPIPerformerLookup) GetPerformer(ctx context.Context, identifier string) (openapi.PerformerResource, bool, error) {
+	performer, found, err := l.getPerformerDirect(ctx, identifier)
+	if err != nil || found {
+		return performer, found, err
+	}
+
+	return l.getPerformerBySiteMatch(ctx, identifier)
+}
+
+func (l openAPIPerformerLookup) getPerformerDirect(ctx context.Context, identifier string) (openapi.PerformerResource, bool, error) {
 	res, err := l.client.GetPerformer(ctx, openapi.GetPerformerParams{Identifier: identifier})
 	if err != nil {
 		l.logger.Debug("porndb: performer lookup request error", "identifier", identifier, "err", err)
@@ -83,6 +94,63 @@ func (l openAPIPerformerLookup) GetPerformer(ctx context.Context, identifier str
 	}
 
 	return data, true, nil
+}
+
+type performerLister interface {
+	ListPerformers(ctx context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error)
+}
+
+func (l openAPIPerformerLookup) getPerformerBySiteMatch(ctx context.Context, identifier string) (openapi.PerformerResource, bool, error) {
+	name := strings.TrimSpace(identifier)
+	if name == "" {
+		return openapi.PerformerResource{}, false, nil
+	}
+
+	lister, ok := l.client.(performerLister)
+	if !ok {
+		return openapi.PerformerResource{}, false, nil
+	}
+
+	res, err := lister.ListPerformers(ctx, openapi.ListPerformersParams{
+		Q:       openapi.NewOptString(name),
+		PerPage: openapi.NewOptInt(20),
+	})
+	if err != nil {
+		l.logger.Debug("porndb: per-site performer search failed; keeping no match", "name", name, "err", err)
+
+		return openapi.PerformerResource{}, false, err
+	}
+	if res == nil {
+		return openapi.PerformerResource{}, false, nil
+	}
+
+	for _, performer := range res.Data {
+		if !hasMatchingSitePerformer(performer.SitePerformers.Value, name) {
+			continue
+		}
+
+		l.logger.Debug("porndb: per-site performer match resolved canonical performer",
+			"name", name, "canonical", optStr(performer.Name), "slug", optStr(performer.Slug))
+
+		return performer, true, nil
+	}
+
+	return openapi.PerformerResource{}, false, nil
+}
+
+func hasMatchingSitePerformer(sitePerformers []openapi.PerformerSiteResource, query string) bool {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return false
+	}
+
+	for _, sitePerformer := range sitePerformers {
+		if strings.EqualFold(strings.TrimSpace(optStr(sitePerformer.Name)), query) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // ResolvePerformer maps one PornDB performer, returning ok=false when it must
