@@ -32,7 +32,7 @@ var (
 // Rate-limit settings for The PornDB API.
 const (
 	// RateLimitMaxRequests is the maximum number of requests allowed per window.
-	RateLimitMaxRequests = 19
+	RateLimitMaxRequests = 15
 	// RateLimitWindow is the sliding window over which RateLimitMaxRequests applies.
 	RateLimitWindow = 10 * time.Second
 )

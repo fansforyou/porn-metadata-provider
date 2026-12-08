@@ -123,12 +123,12 @@ var _ = Describe("RateLimitingClient", func() {
 	})
 
 	Describe("configuration", func() {
-		It("enforces 19 requests per 10 seconds by default", func() {
-			Expect(RateLimitMaxRequests).To(Equal(19))
+		It("enforces 15 requests per 10 seconds by default", func() {
+			Expect(RateLimitMaxRequests).To(Equal(15))
 			Expect(RateLimitWindow).To(Equal(10 * time.Second))
 
 			c := NewRateLimitingClient(&fakePornDBClient{})
-			Expect(c.maxRequests).To(Equal(19))
+			Expect(c.maxRequests).To(Equal(15))
 			Expect(c.window).To(Equal(10 * time.Second))
 		})
 
