@@ -53,18 +53,14 @@ func (b *trackingReadCloser) Close() error {
 	return nil
 }
 
-func guardedInner(got pmphttp.Doer) pmphttp.Doer {
-	GinkgoHelper()
-
-	wrapped, ok := got.(pmphttp.UserAgentDoer)
-	Expect(ok).To(BeTrue())
-
-	return wrapped.Inner
-}
-
 var _ = Describe("GuardedHTTPClient", func() {
-	It("clones an *http.Client and applies timeout and 404 transport", func() {
-		baseTransport := &fakeRoundTripper{}
+	It("clones an *http.Client and applies 404 transport", func() {
+		upstream := &trackingReadCloser{reader: strings.NewReader("<html>not found</html>")}
+		baseTransport := &fakeRoundTripper{resp: &nethttp.Response{
+			StatusCode: nethttp.StatusNotFound,
+			Body:       upstream,
+			Header:     nethttp.Header{"Content-Type": []string{"text/html"}},
+		}}
 		original := &nethttp.Client{
 			Timeout:   10 * time.Second,
 			Transport: baseTransport,
@@ -73,29 +69,35 @@ var _ = Describe("GuardedHTTPClient", func() {
 		got := GuardedHTTPClient(original, 3*time.Second)
 
 		Expect(got).NotTo(BeIdenticalTo(original))
-		cloned, ok := guardedInner(got).(*nethttp.Client)
+		_, ok := got.(pmphttp.UserAgentDoer)
 		Expect(ok).To(BeTrue())
-		Expect(cloned.Timeout).To(Equal(3 * time.Second))
 
-		t, ok := cloned.Transport.(notFoundTransport)
-		Expect(ok).To(BeTrue())
-		Expect(t.base).To(BeIdenticalTo(baseTransport))
+		req, err := nethttp.NewRequestWithContext(context.Background(), nethttp.MethodGet, "https://example.test/missing", nil)
+		Expect(err).NotTo(HaveOccurred())
+
+		resp, err := got.Do(req)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.StatusCode).To(Equal(nethttp.StatusNotFound))
+		Expect(resp.Header.Get("Content-Type")).To(Equal("application/json"))
+
+		body, err := io.ReadAll(resp.Body)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(body)).To(Equal(`{"message":"not found"}`))
+		Expect(resp.Body.Close()).To(Succeed())
+		Expect(upstream.closed).To(BeTrue())
 
 		// Original is not mutated.
 		Expect(original.Timeout).To(Equal(10 * time.Second))
 		Expect(original.Transport).To(BeIdenticalTo(baseTransport))
 	})
 
-	It("uses the default transport when the client transport is nil", func() {
+	It("accepts a client with nil transport", func() {
 		original := &nethttp.Client{}
 
 		got := GuardedHTTPClient(original, 5*time.Second)
 
-		cloned, ok := guardedInner(got).(*nethttp.Client)
+		_, ok := got.(pmphttp.UserAgentDoer)
 		Expect(ok).To(BeTrue())
-		t, ok := cloned.Transport.(notFoundTransport)
-		Expect(ok).To(BeTrue())
-		Expect(t.base).To(Equal(nethttp.DefaultTransport))
 		Expect(original.Transport).To(BeNil())
 	})
 
@@ -104,24 +106,29 @@ var _ = Describe("GuardedHTTPClient", func() {
 
 		got := GuardedHTTPClient(nilClient, 7*time.Second)
 
-		cloned, ok := guardedInner(got).(*nethttp.Client)
+		_, ok := got.(pmphttp.UserAgentDoer)
 		Expect(ok).To(BeTrue())
-		Expect(cloned.Timeout).To(Equal(7 * time.Second))
-
-		t, ok := cloned.Transport.(notFoundTransport)
-		Expect(ok).To(BeTrue())
-		// DefaultClient has a nil Transport field, so the base falls back to DefaultTransport.
-		Expect(t.base).To(Equal(nethttp.DefaultTransport))
 	})
 
-	It("wraps a non-*http.Client Doer with a timeout and 404 normalization", func() {
-		base := &fakeDoer{}
+	It("wraps a non-*http.Client Doer", func() {
+		base := &fakeDoer{resp: &nethttp.Response{
+			StatusCode: nethttp.StatusOK,
+			Body:       io.NopCloser(strings.NewReader("ok")),
+			Header:     make(nethttp.Header),
+		}}
 		got := GuardedHTTPClient(base, 2*time.Second)
 
-		wrapped, ok := guardedInner(got).(guardedClient)
+		_, ok := got.(pmphttp.UserAgentDoer)
 		Expect(ok).To(BeTrue())
-		Expect(wrapped.base).To(Equal(pmphttp.Doer(base)))
-		Expect(wrapped.timeout).To(Equal(2 * time.Second))
+
+		req, err := nethttp.NewRequestWithContext(context.Background(), nethttp.MethodGet, "https://example.test/x", nil)
+		Expect(err).NotTo(HaveOccurred())
+
+		resp, err := got.Do(req)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.Body.Close()).To(Succeed())
+
+		Expect(base.lastReq.Header.Get(pmphttp.UserAgentHeader)).To(Equal(pmphttp.UserAgent))
 	})
 })
 

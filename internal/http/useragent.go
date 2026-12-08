@@ -11,18 +11,18 @@ const UserAgent = "fansforyou-porn-metadata-provider"
 // UserAgentDoer decorates another Doer, adding a default User-Agent header to
 // requests that do not already carry one. The incoming request is not mutated.
 type UserAgentDoer struct {
-	// Inner receives the request after User-Agent has been added.
-	Inner Doer
+	// inner receives the request after User-Agent has been added.
+	inner Doer
 }
 
 // NewUserAgentDoer wraps inner so every outbound request carries a User-Agent.
 func NewUserAgentDoer(inner Doer) Doer {
-	return UserAgentDoer{Inner: inner}
+	return UserAgentDoer{inner: inner}
 }
 
 // Do implements Doer.
 func (d UserAgentDoer) Do(req *http.Request) (*http.Response, error) {
-	return d.Inner.Do(withUserAgent(req))
+	return d.inner.Do(withUserAgent(req))
 }
 
 // withUserAgent returns req unchanged when it already carries a User-Agent;
