@@ -90,9 +90,9 @@ func (l openAPIPerformerLookup) GetPerformer(ctx context.Context, identifier str
 // picture may be lost. When no usable picture survives mapping the scene
 // payload, a full performer lookup is performed to backfill picture details.
 func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openapi.PerformerResource) (scene.Performer, bool, error) {
-	name := optStr(p.Name)
+	name := strings.TrimSpace(optStr(p.Name))
 	if name == "" {
-		name = optStr(p.FullName)
+		name = strings.TrimSpace(optStr(p.FullName))
 	}
 
 	rawFace := strings.TrimSpace(optNilStr(p.Face))
@@ -123,11 +123,25 @@ func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openap
 	}
 
 	return scene.Performer{
-		Name:         name,
+		Name:         trimTrailingNumericDisambiguation(name),
 		ImageURL:     pics.image,
 		ThumbnailURL: pics.thumbnail,
 		FaceURL:      pics.face,
 	}, true, nil
+}
+
+// trailingNumericDisambiguation matches a whitespace-separated numeric suffix
+// PornDB appends to a per-site performer name.
+var trailingNumericDisambiguation = regexp.MustCompile(`\s+\d+$`)
+
+// trimTrailingNumericDisambiguation removes only a trailing, whitespace-
+// separated numeric disambiguation suffix; numeric characters inside or
+// attached to the name itself are preserved.
+func trimTrailingNumericDisambiguation(name string) string {
+	name = strings.TrimSpace(name)
+	trimmed := trailingNumericDisambiguation.ReplaceAllString(name, "")
+
+	return strings.TrimSpace(trimmed)
 }
 
 // performerPictures holds resolved performer picture URLs.
