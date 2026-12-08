@@ -50,3 +50,120 @@ var _ = Describe("performer names", func() {
 		Expect(perf.Name).To(Equal("Sybil"))
 	})
 })
+
+type performerSiteMatchClient struct {
+	performers  []openapi.PerformerResource
+	directCalls []string
+	listQueries []string
+	listPerPage []int
+}
+
+func (c *performerSiteMatchClient) SearchScenes(_ context.Context, _ openapi.SearchScenesParams) (*openapi.SearchScenesOK, error) {
+	return &openapi.SearchScenesOK{}, nil
+}
+
+func (c *performerSiteMatchClient) GetScene(_ context.Context, _ openapi.GetSceneParams) (openapi.GetSceneRes, error) {
+	return &openapi.R404{}, nil
+}
+
+func (c *performerSiteMatchClient) GetPerformer(_ context.Context, params openapi.GetPerformerParams) (openapi.GetPerformerRes, error) {
+	c.directCalls = append(c.directCalls, params.Identifier)
+
+	return &openapi.R404{}, nil
+}
+
+func (c *performerSiteMatchClient) ListPerformers(_ context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error) {
+	if query, ok := params.Q.Get(); ok {
+		c.listQueries = append(c.listQueries, query)
+	}
+	if perPage, ok := params.PerPage.Get(); ok {
+		c.listPerPage = append(c.listPerPage, perPage)
+	}
+
+	return &openapi.ListPerformersOK{Data: c.performers}, nil
+}
+
+func sitePerformerNamed(name string) openapi.PerformerSiteResource {
+	var sitePerformer openapi.PerformerSiteResource
+	sitePerformer.Name = openapi.NewOptString(name)
+
+	return sitePerformer
+}
+
+func performerWithSitePerformers(name string, sitePerformers ...openapi.PerformerSiteResource) openapi.PerformerResource {
+	var performer openapi.PerformerResource
+	performer.Name = openapi.NewOptString(name)
+	performer.Slug = openapi.NewOptString(name)
+	performer.SitePerformers.SetTo(sitePerformers)
+
+	return performer
+}
+
+var _ = Describe("PornDB per-site performer matching", func() {
+	It("returns a performer when site_performers has a name matching the query case-insensitively", func() {
+		matching := performerWithSitePerformers("adhara-skai", sitePerformerNamed("Thestartofus"))
+		matching.ID = openapi.NewOptString("f0acd494-99bf-49ff-b95e-25ea0921e496")
+		matching.Name = openapi.NewOptString("Adhara Skai")
+		matching.FullName = openapi.NewOptString("Adhara Skai")
+		matching.Image = openapi.NewOptNilString("https://cdn.example/adhara.jpg")
+		matching.Thumbnail = openapi.NewOptNilString("https://cdn.example/adhara-thumbnail.jpg")
+		matching.Face = openapi.NewOptNilString("https://cdn.example/adhara-face.jpg")
+
+		unrelated := performerWithSitePerformers("somebody-else", sitePerformerNamed("Somebody Else"))
+		client := &performerSiteMatchClient{performers: []openapi.PerformerResource{unrelated, matching}}
+		lookup := NewOpenAPIPerformerLookup(client, testLogger())
+
+		got, found, err := lookup.GetPerformer(context.Background(), "thestartofus")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(got.Name.Value).To(Equal("Adhara Skai"))
+		Expect(got.Image.Value).To(Equal("https://cdn.example/adhara.jpg"))
+		Expect(got.Thumbnail.Value).To(Equal("https://cdn.example/adhara-thumbnail.jpg"))
+		Expect(got.Face.Value).To(Equal("https://cdn.example/adhara-face.jpg"))
+		Expect(client.directCalls).To(ContainElement("thestartofus"))
+		Expect(client.listQueries).To(ContainElement("thestartofus"))
+		Expect(client.listPerPage).To(ContainElement(20))
+	})
+
+	It("trims surrounding whitespace and ignores name case", func() {
+		client := &performerSiteMatchClient{
+			performers: []openapi.PerformerResource{
+				performerWithSitePerformers("adhara-skai", sitePerformerNamed("  tHeStArToFuS  ")),
+			},
+		}
+		lookup := NewOpenAPIPerformerLookup(client, testLogger())
+
+		_, found, err := lookup.GetPerformer(context.Background(), " thestartofus ")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+	})
+
+	It("does not match canonical names or parent names without a matching site_performers name", func() {
+		canonicalOnly := performerWithSitePerformers("thestartofus", sitePerformerNamed("Somebody Else"))
+
+		var parentMatch openapi.PerformerSiteResource
+		parentMatch.Name = openapi.NewOptString("Somebody Else")
+		parentMatch.Parent.SetTo(openapi.PerformerResource{Name: openapi.NewOptString("Thestartofus")})
+		parentOnly := performerWithSitePerformers("somebody-else", parentMatch)
+
+		client := &performerSiteMatchClient{performers: []openapi.PerformerResource{canonicalOnly, parentOnly}}
+		lookup := NewOpenAPIPerformerLookup(client, testLogger())
+
+		_, found, err := lookup.GetPerformer(context.Background(), "thestartofus")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+	})
+
+	It("does not return unrelated per-site results", func() {
+		client := &performerSiteMatchClient{
+			performers: []openapi.PerformerResource{
+				performerWithSitePerformers("somebody-else", sitePerformerNamed("Somebody Else")),
+			},
+		}
+		lookup := NewOpenAPIPerformerLookup(client, testLogger())
+
+		_, found, err := lookup.GetPerformer(context.Background(), "thestartofus")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+	})
+})

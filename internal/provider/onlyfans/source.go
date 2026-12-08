@@ -49,10 +49,10 @@ type Source struct {
 
 // NewSource constructs an OnlyFans source. acctID is the connected account ID
 // returned by OnlyFans API account authentication, used for List Posts. It is
-// not required for public profile lookup or synthesized matching. An optional
-// PornDB performer resolver backfills missing or unavailable performer data;
-// production uses PornDB's caching performer lookup.
-func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient pmpht.Doer, httpTimeout time.Duration, performerResolvers ...porndb.PerformerResolver) (*Source, error) {
+// not required for public profile lookup or synthesized matching. The PornDB
+// performer resolver backfills missing or unavailable performer data; production
+// uses PornDB's caching performer lookup.
+func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient pmpht.Doer, httpTimeout time.Duration, performerResolver porndb.PerformerResolver) (*Source, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -73,11 +73,6 @@ func NewSource(logger *slog.Logger, baseURL, apiKey, acctID string, httpClient p
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
-
-	var performerResolver porndb.PerformerResolver
-	if len(performerResolvers) > 0 {
-		performerResolver = performerResolvers[0]
-	}
 
 	return &Source{
 		baseURL:           parsed,
@@ -579,10 +574,6 @@ func performer(u user, fallback string) scene.Performer {
 // withPerformerPictureFallback uses PornDB when OnlyFans profile, embedded
 // author, or other performer picture data did not produce a usable image.
 func (s *Source) withPerformerPictureFallback(ctx context.Context, sc scene.Scene) scene.Scene {
-	if s.performerResolver == nil {
-		return sc
-	}
-
 	for i := range sc.Performers {
 		sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
 	}
