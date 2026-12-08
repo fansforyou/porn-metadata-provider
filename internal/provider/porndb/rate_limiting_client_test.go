@@ -16,24 +16,28 @@ import (
 type fakePornDBClient struct {
 	mu sync.Mutex
 
-	searchScenesCalls int
-	getSceneCalls     int
-	getPerformerCalls int
+	searchScenesCalls   int
+	getSceneCalls       int
+	getPerformerCalls   int
+	listPerformersCalls int
 
-	searchScenesParams []openapi.SearchScenesParams
-	getSceneParams     []openapi.GetSceneParams
-	getPerformerParams []openapi.GetPerformerParams
+	searchScenesParams   []openapi.SearchScenesParams
+	getSceneParams       []openapi.GetSceneParams
+	getPerformerParams   []openapi.GetPerformerParams
+	listPerformersParams []openapi.ListPerformersParams
 
 	// admissionTimes records when each GetScene call reached the inner client.
 	admissionTimes []time.Time
 
-	searchScenesResult *openapi.SearchScenesOK
-	getSceneResult     openapi.GetSceneRes
-	getPerformerResult openapi.GetPerformerRes
+	searchScenesResult   *openapi.SearchScenesOK
+	getSceneResult       openapi.GetSceneRes
+	getPerformerResult   openapi.GetPerformerRes
+	listPerformersResult *openapi.ListPerformersOK
 
-	searchScenesErr error
-	getSceneErr     error
-	getPerformerErr error
+	searchScenesErr   error
+	getSceneErr       error
+	getPerformerErr   error
+	listPerformersErr error
 }
 
 func (f *fakePornDBClient) SearchScenes(_ context.Context, params openapi.SearchScenesParams) (*openapi.SearchScenesOK, error) {
@@ -86,6 +90,23 @@ func (f *fakePornDBClient) GetPerformer(_ context.Context, params openapi.GetPer
 	}
 
 	return &openapi.R404{}, nil
+}
+
+func (f *fakePornDBClient) ListPerformers(_ context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.listPerformersCalls++
+	f.listPerformersParams = append(f.listPerformersParams, params)
+	if f.listPerformersErr != nil {
+		return nil, f.listPerformersErr
+	}
+
+	if f.listPerformersResult != nil {
+		return f.listPerformersResult, nil
+	}
+
+	return &openapi.ListPerformersOK{}, nil
 }
 
 func (f *fakePornDBClient) calls() (int, int, int) {

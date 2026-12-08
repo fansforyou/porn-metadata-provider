@@ -20,6 +20,8 @@ type Client interface {
 	GetScene(ctx context.Context, params openapi.GetSceneParams) (openapi.GetSceneRes, error)
 	// GetPerformer fetches one performer by identifier.
 	GetPerformer(ctx context.Context, params openapi.GetPerformerParams) (openapi.GetPerformerRes, error)
+	// ListPerformers lists and searches canonical performers.
+	ListPerformers(ctx context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error)
 }
 
 // Compile-time checks that Client is satisfied by the generated client and the
@@ -101,12 +103,7 @@ func (c *RateLimitingClient) ListPerformers(ctx context.Context, params openapi.
 		return nil, err
 	}
 
-	lister, ok := c.inner.(performerLister)
-	if !ok {
-		return &openapi.ListPerformersOK{}, nil
-	}
-
-	return lister.ListPerformers(ctx, params)
+	return c.inner.ListPerformers(ctx, params)
 }
 
 // acquire blocks until a request slot is available in the sliding window,

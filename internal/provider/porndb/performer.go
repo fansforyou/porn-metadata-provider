@@ -96,22 +96,13 @@ func (l openAPIPerformerLookup) getPerformerDirect(ctx context.Context, identifi
 	return data, true, nil
 }
 
-type performerLister interface {
-	ListPerformers(ctx context.Context, params openapi.ListPerformersParams) (*openapi.ListPerformersOK, error)
-}
-
 func (l openAPIPerformerLookup) getPerformerBySiteMatch(ctx context.Context, identifier string) (openapi.PerformerResource, bool, error) {
 	name := strings.TrimSpace(identifier)
 	if name == "" {
 		return openapi.PerformerResource{}, false, nil
 	}
 
-	lister, ok := l.client.(performerLister)
-	if !ok {
-		return openapi.PerformerResource{}, false, nil
-	}
-
-	res, err := lister.ListPerformers(ctx, openapi.ListPerformersParams{
+	res, err := l.client.ListPerformers(ctx, openapi.ListPerformersParams{
 		Q:       openapi.NewOptString(name),
 		PerPage: openapi.NewOptInt(20),
 	})
