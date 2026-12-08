@@ -28,8 +28,6 @@ const (
 	DefaultBaseURL = "https://pmvhaven.com"
 	// APIPath is appended to DefaultBaseURL.
 	APIPath = "/api/videos"
-	// UserAgent is sent with requests to PMVHaven.
-	UserAgent = pmpht.UserAgent
 	// maxResponseBytes bounds response parsing.
 	maxResponseBytes = 16 << 20
 )
