@@ -11,8 +11,9 @@ import (
 	pmpht "github.com/fansforyou/porn-metadata-provider/internal/http"
 )
 
-// GuardedHTTPClient applies the source's timeout and 404 normalization to
-// client. An *http.Client is cloned so the caller's value is not mutated.
+// GuardedHTTPClient applies the source's timeout, 404 normalization, and a
+// default User-Agent to client. An *http.Client is cloned so the caller's
+// value is not mutated.
 func GuardedHTTPClient(client pmpht.Doer, timeout time.Duration) pmpht.Doer {
 	if hc, ok := client.(*http.Client); ok {
 		if hc == nil {
@@ -26,10 +27,10 @@ func GuardedHTTPClient(client pmpht.Doer, timeout time.Duration) pmpht.Doer {
 		}
 		clone.Transport = notFoundTransport{base: base}
 
-		return &clone
+		return pmpht.NewUserAgentDoer(&clone)
 	}
 
-	return guardedClient{base: client, timeout: timeout}
+	return pmpht.NewUserAgentDoer(guardedClient{base: client, timeout: timeout})
 }
 
 // guardedClient adds a timeout and 404 normalization to an http client that is

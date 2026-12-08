@@ -53,6 +53,15 @@ func (b *trackingReadCloser) Close() error {
 	return nil
 }
 
+func guardedInner(got pmphttp.Doer) pmphttp.Doer {
+	GinkgoHelper()
+
+	wrapped, ok := got.(pmphttp.UserAgentDoer)
+	Expect(ok).To(BeTrue())
+
+	return wrapped.Inner
+}
+
 var _ = Describe("GuardedHTTPClient", func() {
 	It("clones an *http.Client and applies timeout and 404 transport", func() {
 		baseTransport := &fakeRoundTripper{}
@@ -64,7 +73,7 @@ var _ = Describe("GuardedHTTPClient", func() {
 		got := GuardedHTTPClient(original, 3*time.Second)
 
 		Expect(got).NotTo(BeIdenticalTo(original))
-		cloned, ok := got.(*nethttp.Client)
+		cloned, ok := guardedInner(got).(*nethttp.Client)
 		Expect(ok).To(BeTrue())
 		Expect(cloned.Timeout).To(Equal(3 * time.Second))
 
@@ -82,7 +91,7 @@ var _ = Describe("GuardedHTTPClient", func() {
 
 		got := GuardedHTTPClient(original, 5*time.Second)
 
-		cloned, ok := got.(*nethttp.Client)
+		cloned, ok := guardedInner(got).(*nethttp.Client)
 		Expect(ok).To(BeTrue())
 		t, ok := cloned.Transport.(notFoundTransport)
 		Expect(ok).To(BeTrue())
@@ -95,7 +104,7 @@ var _ = Describe("GuardedHTTPClient", func() {
 
 		got := GuardedHTTPClient(nilClient, 7*time.Second)
 
-		cloned, ok := got.(*nethttp.Client)
+		cloned, ok := guardedInner(got).(*nethttp.Client)
 		Expect(ok).To(BeTrue())
 		Expect(cloned.Timeout).To(Equal(7 * time.Second))
 
@@ -109,7 +118,7 @@ var _ = Describe("GuardedHTTPClient", func() {
 		base := &fakeDoer{}
 		got := GuardedHTTPClient(base, 2*time.Second)
 
-		wrapped, ok := got.(guardedClient)
+		wrapped, ok := guardedInner(got).(guardedClient)
 		Expect(ok).To(BeTrue())
 		Expect(wrapped.base).To(Equal(pmphttp.Doer(base)))
 		Expect(wrapped.timeout).To(Equal(2 * time.Second))
