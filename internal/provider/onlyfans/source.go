@@ -143,7 +143,9 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 
 	if cached, ok := s.cache.Load(id); ok {
 		if sc, ok := cached.(scene.Scene); ok {
-			sc = s.withPerformerPictureFallback(ctx, sc)
+			for i := range sc.Performers {
+				sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
+			}
 			s.cache.Store(id, sc)
 
 			return sc, true, nil
@@ -180,8 +182,11 @@ func (s *Source) GetSceneByID(ctx context.Context, id string) (scene.Scene, bool
 
 func (s *Source) buildScene(ctx context.Context, name onlyFansName) (scene.Scene, bool) {
 	sc, matchedPost := s.buildSceneRaw(ctx, name)
+	for i := range sc.Performers {
+		sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
+	}
 
-	return s.withPerformerPictureFallback(ctx, sc), matchedPost
+	return sc, matchedPost
 }
 
 func (s *Source) buildSceneRaw(ctx context.Context, name onlyFansName) (scene.Scene, bool) {
@@ -569,16 +574,6 @@ func performer(u user, fallback string) scene.Performer {
 	face := pmpurl.URLPtr(u.AvatarThumbs.C50)
 
 	return scene.Performer{Name: displayName(u, fallback), ImageURL: avatar, ThumbnailURL: thumb, FaceURL: face}
-}
-
-// withPerformerPictureFallback uses PornDB when OnlyFans profile, embedded
-// author, or other performer picture data did not produce a usable image.
-func (s *Source) withPerformerPictureFallback(ctx context.Context, sc scene.Scene) scene.Scene {
-	for i := range sc.Performers {
-		sc.Performers[i] = s.resolvePerformerPicture(ctx, sc.Performers[i])
-	}
-
-	return sc
 }
 
 func (s *Source) resolvePerformerPicture(ctx context.Context, p scene.Performer) scene.Performer {
