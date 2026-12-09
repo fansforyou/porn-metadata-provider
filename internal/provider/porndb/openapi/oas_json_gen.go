@@ -4907,6 +4907,55 @@ func (s *OptNilMediaResourceArray) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes PerformerParentResource as json.
+func (o OptNilPerformerParentResource) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PerformerParentResource from json.
+func (o *OptNilPerformerParentResource) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilPerformerParentResource to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v PerformerParentResource
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilPerformerParentResource) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilPerformerParentResource) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes []PerformerSiteResource as json.
 func (o OptNilPerformerSiteResourceArray) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -6060,6 +6109,69 @@ func (s *PerformerExtraDataObject) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *PerformerParentResource) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PerformerParentResource) encodeFields(e *jx.Encoder) {
+	{
+		if s.Name.Set {
+			e.FieldStart("name")
+			s.Name.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfPerformerParentResource = [1]string{
+	0: "name",
+}
+
+// Decode decodes PerformerParentResource from json.
+func (s *PerformerParentResource) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PerformerParentResource to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "name":
+			if err := func() error {
+				s.Name.Reset()
+				if err := s.Name.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PerformerParentResource")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PerformerParentResource) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PerformerParentResource) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *PerformerResource) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -6135,6 +6247,12 @@ func (s *PerformerResource) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Parent.Set {
+			e.FieldStart("parent")
+			s.Parent.Encode(e)
+		}
+	}
+	{
 		if s.Posters.Set {
 			e.FieldStart("posters")
 			s.Posters.Encode(e)
@@ -6166,7 +6284,7 @@ func (s *PerformerResource) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPerformerResource = [16]string{
+var jsonFieldsNameOfPerformerResource = [17]string{
 	0:  "_id",
 	1:  "aliases",
 	2:  "bio",
@@ -6178,11 +6296,12 @@ var jsonFieldsNameOfPerformerResource = [16]string{
 	8:  "image",
 	9:  "is_parent",
 	10: "name",
-	11: "posters",
-	12: "rating",
-	13: "site_performers",
-	14: "slug",
-	15: "thumbnail",
+	11: "parent",
+	12: "posters",
+	13: "rating",
+	14: "site_performers",
+	15: "slug",
+	16: "thumbnail",
 }
 
 // Decode decodes PerformerResource from json.
@@ -6302,6 +6421,16 @@ func (s *PerformerResource) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "parent":
+			if err := func() error {
+				s.Parent.Reset()
+				if err := s.Parent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"parent\"")
 			}
 		case "posters":
 			if err := func() error {

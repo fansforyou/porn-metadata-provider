@@ -10,28 +10,41 @@ import (
 )
 
 var _ = Describe("performer names", func() {
-	DescribeTable("trailing numeric disambiguation",
-		func(in, want string) {
-			Expect(trimTrailingNumericDisambiguation(in)).To(Equal(want))
+	DescribeTable("numeric disambiguation handling",
+		func(in, parent, want string) {
+			p := openapi.PerformerResource{Name: openapi.NewOptString(in)}
+			if parent != "" {
+				p.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString(parent)})
+			}
+
+			Expect(performerDisplayName(p, in)).To(Equal(want))
 		},
-		Entry("removes a numeric suffix", "Sybil 57574", "Sybil"),
-		Entry("removes a numeric suffix after a multi-part name", "Sybil Kailena 57574", "Sybil Kailena"),
-		Entry("removes repeated whitespace before a numeric suffix", "Sybil  57574", "Sybil"),
-		Entry("trims surrounding whitespace", "  Sybil 57574  ", "Sybil"),
-		Entry("leaves an unsuffixed name unchanged", "Sybil", "Sybil"),
-		Entry("leaves numeric characters inside the name unchanged", "Sybil 57574 Kailena", "Sybil 57574 Kailena"),
-		Entry("leaves attached numeric characters unchanged", "Sybil57574", "Sybil57574"),
-		Entry("leaves a non-numeric suffix unchanged", "Sybil 57574a", "Sybil 57574a"),
-		Entry("leaves a numeric-only name unchanged", "57574", "57574"),
-		Entry("leaves an empty name empty", "", ""),
+		Entry("removes a numeric suffix when canonical name differs", "Sybil 57574", "Sybil Kailena", "Sybil"),
+		Entry("removes a numeric suffix after a multi-part name", "Sybil Kailena 57574", "Sybil Kailena", "Sybil Kailena"),
+		Entry("removes repeated whitespace before a numeric suffix", "Sybil  57574", "Sybil Kailena", "Sybil"),
+		Entry("removes only the extra suffix from a legitimate numeric name", "La Sirena 69 123", "La Sirena 69", "La Sirena 69"),
+		Entry("preserves La Sirena 69", "La Sirena 69", "La Sirena 69", "La Sirena 69"),
+		Entry("preserves Jack23", "Jack23", "Jack23", "Jack23"),
+		Entry("preserves Jack23 with unrelated per-site data", "Jack23", "Jack23 canonical", "Jack23"),
+		Entry("preserves a legitimate numeric canonical name", "Sybil 57574", "Sybil 57574", "Sybil 57574"),
+		Entry("preserves a numeric suffix without canonical data", "Sybil 57574", "", "Sybil 57574"),
+		Entry("preserves numeric characters inside the name", "Sybil 57574 Kailena", "Sybil Kailena", "Sybil 57574 Kailena"),
+		Entry("preserves attached numeric characters", "Sybil57574", "Sybil", "Sybil57574"),
+		Entry("preserves a non-numeric suffix", "Sybil 57574a", "Sybil", "Sybil 57574a"),
+		Entry("leaves an unsuffixed name unchanged", "Sybil", "Sybil Kailena", "Sybil"),
+		Entry("leaves a numeric-only name unchanged", "57574", "Sybil", "57574"),
+		Entry("leaves an empty name empty", "", "Sybil", ""),
 	)
 
 	It("returns the cleaned name from a scene-embedded performer", func() {
 		resolver := NewPornDBPerformerResolver(testLogger(), nil)
-		perf, ok, err := resolver.ResolvePerformer(context.Background(), openapi.PerformerResource{
+		resource := openapi.PerformerResource{
 			Name: openapi.NewOptString("Sybil 57574"),
 			Face: openapi.NewOptNilString("https://img/face.jpg"),
-		})
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("Sybil Kailena")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
@@ -40,14 +53,32 @@ var _ = Describe("performer names", func() {
 
 	It("cleans a full-name fallback when no per-site name is present", func() {
 		resolver := NewPornDBPerformerResolver(testLogger(), nil)
-		perf, ok, err := resolver.ResolvePerformer(context.Background(), openapi.PerformerResource{
+		resource := openapi.PerformerResource{
 			FullName: openapi.NewOptString("Sybil 57574"),
 			Face:     openapi.NewOptNilString("https://img/face.jpg"),
-		})
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("Sybil Kailena")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(perf.Name).To(Equal("Sybil"))
+	})
+
+	It("preserves legitimate numeric names in a scene-embedded performer", func() {
+		resolver := NewPornDBPerformerResolver(testLogger(), nil)
+		resource := openapi.PerformerResource{
+			Name: openapi.NewOptString("La Sirena 69"),
+			Face: openapi.NewOptNilString("https://img/face.jpg"),
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("La Sirena 69")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(perf.Name).To(Equal("La Sirena 69"))
 	})
 })
 

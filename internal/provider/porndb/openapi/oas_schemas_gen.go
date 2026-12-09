@@ -2560,6 +2560,74 @@ func (o OptNilMediaResourceArray) Or(d []MediaResource) []MediaResource {
 	return d
 }
 
+// NewOptNilPerformerParentResource returns new OptNilPerformerParentResource with value set to v.
+func NewOptNilPerformerParentResource(v PerformerParentResource) OptNilPerformerParentResource {
+	return OptNilPerformerParentResource{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilPerformerParentResource is optional nullable PerformerParentResource.
+type OptNilPerformerParentResource struct {
+	Value PerformerParentResource
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilPerformerParentResource was set.
+func (o OptNilPerformerParentResource) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilPerformerParentResource) Reset() {
+	var v PerformerParentResource
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilPerformerParentResource) SetTo(v PerformerParentResource) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilPerformerParentResource) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilPerformerParentResource) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v PerformerParentResource
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilPerformerParentResource) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilPerformerParentResource) Get() (v PerformerParentResource, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilPerformerParentResource) Or(d PerformerParentResource) PerformerParentResource {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilPerformerSiteResourceArray returns new OptNilPerformerSiteResourceArray with value set to v.
 func NewOptNilPerformerSiteResourceArray(v []PerformerSiteResource) OptNilPerformerSiteResourceArray {
 	return OptNilPerformerSiteResourceArray{
@@ -6469,6 +6537,21 @@ func (s *PerformerOrderEnum) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/PerformerParentResource
+type PerformerParentResource struct {
+	Name OptString `json:"name"`
+}
+
+// GetName returns the value of Name.
+func (s *PerformerParentResource) GetName() OptString {
+	return s.Name
+}
+
+// SetName sets the value of Name.
+func (s *PerformerParentResource) SetName(val OptString) {
+	s.Name = val
+}
+
 // Contains information about a performer.
 // Ref: #/components/schemas/PerformerResource
 type PerformerResource struct {
@@ -6483,6 +6566,7 @@ type PerformerResource struct {
 	Image          OptNilString                     `json:"image"`
 	IsParent       OptBool                          `json:"is_parent"`
 	Name           OptString                        `json:"name"`
+	Parent         OptNilPerformerParentResource    `json:"parent"`
 	Posters        OptNilMediaResourceArray         `json:"posters"`
 	Rating         OptFloat32                       `json:"rating"`
 	SitePerformers OptNilPerformerSiteResourceArray `json:"site_performers"`
@@ -6543,6 +6627,11 @@ func (s *PerformerResource) GetIsParent() OptBool {
 // GetName returns the value of Name.
 func (s *PerformerResource) GetName() OptString {
 	return s.Name
+}
+
+// GetParent returns the value of Parent.
+func (s *PerformerResource) GetParent() OptNilPerformerParentResource {
+	return s.Parent
 }
 
 // GetPosters returns the value of Posters.
@@ -6623,6 +6712,11 @@ func (s *PerformerResource) SetIsParent(val OptBool) {
 // SetName sets the value of Name.
 func (s *PerformerResource) SetName(val OptString) {
 	s.Name = val
+}
+
+// SetParent sets the value of Parent.
+func (s *PerformerResource) SetParent(val OptNilPerformerParentResource) {
+	s.Parent = val
 }
 
 // SetPosters sets the value of Posters.
