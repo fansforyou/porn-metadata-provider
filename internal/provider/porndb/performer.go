@@ -182,7 +182,7 @@ func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openap
 	}
 
 	return scene.Performer{
-		Name:         trimTrailingNumericDisambiguation(name),
+		Name:         performerDisplayName(p, name),
 		ImageURL:     pics.image,
 		ThumbnailURL: pics.thumbnail,
 		FaceURL:      pics.face,
@@ -190,17 +190,34 @@ func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openap
 }
 
 // trailingNumericDisambiguation matches a whitespace-separated numeric suffix
-// PornDB appends to a per-site performer name.
+// PornDB can append to a per-site performer name.
 var trailingNumericDisambiguation = regexp.MustCompile(`\s+\d+$`)
 
-// trimTrailingNumericDisambiguation removes only a trailing, whitespace-
-// separated numeric disambiguation suffix; numeric characters inside or
-// attached to the name itself are preserved.
-func trimTrailingNumericDisambiguation(name string) string {
+// performerDisplayName removes a numeric per-site disambiguation suffix only
+// when canonical parent data confirms that name itself does not carry that
+// number. Legitimate numeric names, numeric characters inside names, and
+// attached numeric characters are preserved.
+func performerDisplayName(p openapi.PerformerResource, name string) string {
 	name = strings.TrimSpace(name)
-	trimmed := trailingNumericDisambiguation.ReplaceAllString(name, "")
+	if !trailingNumericDisambiguation.MatchString(name) {
+		return name
+	}
+	parent, hasParent := p.Parent.Get()
+	if !hasParent {
+		return name
+	}
 
-	return strings.TrimSpace(trimmed)
+	parentName := strings.TrimSpace(optStr(parent.Name))
+	if parentName == "" || strings.EqualFold(parentName, name) {
+		return name
+	}
+
+	trimmed := strings.TrimSpace(trailingNumericDisambiguation.ReplaceAllString(name, ""))
+	if trimmed == "" {
+		return name
+	}
+
+	return trimmed
 }
 
 // performerPictures holds resolved performer picture URLs.

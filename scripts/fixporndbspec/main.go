@@ -40,6 +40,9 @@
 //     the API returns `[]` for performers without links, which breaks decoding
 //     `GET /performers/{identifier}`. The field is unused here, so it is made
 //     free-form to accept an object, array, or null.
+//  11. `PerformerResource.parent` is added for per-site performers, which embed
+//     the canonical performer used to distinguish legitimate numeric names
+//     from numeric per-site disambiguation suffixes.
 //
 // The fixer fails if it detects one of these defects but cannot repair it,
 // rather than silently leaving a broken spec behind.
@@ -77,6 +80,7 @@ var fixers = []fixer{
 	{name: "performer nullable properties", apply: fixPerformerNullables},
 	{name: "SceneResource.description nullable", apply: fixSceneResourceDescriptionNullable},
 	{name: "PerformerResource.extras.links free-form", apply: fixPerformerResourceExtrasLinks},
+	{name: "PerformerResource.parent", apply: fixPerformerResourceParent},
 }
 
 func main() {
@@ -439,6 +443,34 @@ func fixSceneResourceDescriptionNullable(doc map[string]any) (bool, error) {
 		return false, nil
 	}
 	rawProp["nullable"] = true
+
+	return true, nil
+}
+
+// fixPerformerResourceParent exposes the canonical name embedded in a
+// per-site performer response. PornDB uses it to qualify site-specific name
+// suffixes without discarding legitimate numeric performer names.
+func fixPerformerResourceParent(doc map[string]any) (bool, error) {
+	schemas := componentSchemas(doc)
+	perf, ok := schemas["PerformerResource"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	props, ok := perf["properties"].(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("PerformerResource.properties is %T, want object", perf["properties"])
+	}
+	if _, ok := props["parent"]; ok {
+		return false, nil
+	}
+	props["parent"] = map[string]any{"$ref": "#/components/schemas/PerformerParentResource"}
+	if _, ok := schemas["PerformerParentResource"]; !ok {
+		schemas["PerformerParentResource"] = map[string]any{
+			"type":       "object",
+			"nullable":   true,
+			"properties": map[string]any{"name": map[string]any{"type": "string"}},
+		}
+	}
 
 	return true, nil
 }

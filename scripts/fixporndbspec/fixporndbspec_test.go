@@ -244,6 +244,23 @@ var _ = Describe("fixporndbspec", func() {
 		})
 	})
 
+	Describe("PerformerResource.parent", func() {
+		It("adds a canonical performer reference and is idempotent", func() {
+			doc := decodeSpec(`{"components":{"schemas":{"PerformerResource":{"properties":{"name":{"type":"string"}}}}}}`)
+
+			applied, err := fixPerformerResourceParent(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeTrue())
+			Expect(schemaProps(doc, "PerformerResource")["parent"]).To(Equal(map[string]any{
+				"$ref": "#/components/schemas/PerformerParentResource",
+			}))
+
+			applied, err = fixPerformerResourceParent(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeFalse())
+		})
+	})
+
 	Describe("applyFixers", func() {
 		It("repairs a document containing every defect and is idempotent", func() {
 			doc := decodeSpec(`{
