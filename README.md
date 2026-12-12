@@ -64,7 +64,7 @@ PornDB scene → Plex movie:
 | `background.*` / `back_image` / `image` | `art`, `Image[background]` |
 | `site.name` | `studio`, `Studio` |
 | `tags[].name` | `Genre` |
-| `performers[]` | `Role` (+ `thumb`) |
+| `performers[]` | `Role` (+ `thumb`, `role`) |
 | `directors[].name` | `Director` |
 | `external_id` | `Guid` (`porndb://external/...`) |
 | — | `isAdult: true` |

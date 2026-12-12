@@ -34,7 +34,13 @@ var _ = Describe("performer names", func() {
 		Entry("preserves numeric characters inside the name", "Sybil 57574 Kailena", "Sybil Kailena", "Sybil 57574 Kailena"),
 		Entry("preserves attached numeric characters", "Sybil57574", "Sybil", "Sybil57574"),
 		Entry("preserves a non-numeric suffix", "Sybil 57574a", "Sybil", "Sybil 57574a"),
-		Entry("leaves an unsuffixed name unchanged", "Sybil", "Sybil Kailena", "Sybil"),
+		Entry("uses the canonical name for a shortened per-site name", "Abella", "Abella Danger", "Abella Danger"),
+		Entry("uses the canonical name for a shortened multi-word per-site name", "Malena", "Malena Nazionale", "Malena Nazionale"),
+		Entry("uses canonical casing for a shortened per-site name", "Aj", "AJ Applegate", "AJ Applegate"),
+		Entry("preserves a shortened name when canonical differs", "Bella", "Abella Danger", "Bella"),
+		Entry("does not extend a character prefix", "Ana", "Anastasia", "Ana"),
+		Entry("leaves an unsuffixed name unchanged when canonical matches", "Sybil", "Sybil", "Sybil"),
+		Entry("leaves a shortened name unchanged without canonical data", "Abella", "", "Abella"),
 		Entry("leaves a numeric-only name unchanged", "57574", "Sybil", "57574"),
 		Entry("leaves an empty name empty", "", "Sybil", ""),
 	)
@@ -67,6 +73,7 @@ var _ = Describe("performer names", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(perf.Name).To(Equal("Sybil"))
+		Expect(perf.Character).To(BeNil())
 	})
 
 	It("cleans a full-name fallback when no per-site name is present", func() {
@@ -114,6 +121,29 @@ var _ = Describe("performer names", func() {
 		Expect(perf.Name).To(Equal("Jack 23"))
 	})
 
+	It("uses canonical parent names for shortened per-site names", func() {
+		resolver := NewPornDBPerformerResolver(testLogger(), nil)
+
+		for siteName, canonicalName := range map[string]string{
+			"Abella": "Abella Danger",
+			"Malena": "Malena Nazionale",
+		} {
+			resource := openapi.PerformerResource{
+				Name: openapi.NewOptString(siteName),
+				Face: openapi.NewOptNilString("https://img/face.jpg"),
+			}
+			resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString(canonicalName)})
+
+			perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ok).To(BeTrue())
+			Expect(perf.Name).To(Equal(canonicalName))
+			Expect(perf.Character).NotTo(BeNil())
+			Expect(*perf.Character).To(Equal(siteName))
+		}
+	})
+
 	It("uses a canonical alias for an attached numeric site suffix", func() {
 		full := openapi.PerformerResource{Name: openapi.NewOptString("Subgirl0831")}
 		full.Aliases.SetTo([]string{"Subgirl", "Sub Girl"})
@@ -131,6 +161,7 @@ var _ = Describe("performer names", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(perf.Name).To(Equal("Subgirl"))
+		Expect(perf.Character).To(BeNil())
 		Expect(lookup.calls.Load()).To(Equal(int64(1)))
 	})
 

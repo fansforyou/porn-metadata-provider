@@ -165,8 +165,14 @@ func applyPerformers(md *plex.Metadata, performers []scene.Performer, logger *sl
 				"scene", md.RatingKey, "name", p.Name, "order", i+1)
 		}
 
+		character := ""
+		if p.Character != nil {
+			character = strings.TrimSpace(*p.Character)
+		}
+
 		md.Role = append(md.Role, plex.Person{
 			Tag:   p.Name,
+			Role:  character,
 			Thumb: thumb,
 			Order: i + 1,
 		})
