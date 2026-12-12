@@ -39,6 +39,21 @@ var _ = Describe("performer names", func() {
 		Entry("leaves an empty name empty", "", "Sybil", ""),
 	)
 
+	DescribeTable("attached numeric aliases",
+		func(canonical string, aliases []string, want string) {
+			p := openapi.PerformerResource{Name: openapi.NewOptString(canonical)}
+			p.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString(canonical)})
+			full := openapi.PerformerResource{Name: openapi.NewOptString(canonical)}
+			full.Aliases.SetTo(aliases)
+
+			Expect(performerAliasDisplayName(p, full)).To(Equal(want))
+		},
+		Entry("uses an alias matching the base name", "Subgirl0831", []string{"Subgirl", "Sub Girl"}, "Subgirl"),
+		Entry("ignores aliases for a separated numeric name", "La Sirena 69", []string{"La Sirena"}, ""),
+		Entry("ignores aliases that do not match the base name", "Model1234", []string{"Other Name"}, ""),
+		Entry("ignores missing aliases", "Jack23", nil, ""),
+	)
+
 	It("returns the cleaned name from a scene-embedded performer", func() {
 		resolver := NewPornDBPerformerResolver(testLogger(), nil)
 		resource := openapi.PerformerResource{
@@ -97,6 +112,44 @@ var _ = Describe("performer names", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(perf.Name).To(Equal("Jack 23"))
+	})
+
+	It("uses a canonical alias for an attached numeric site suffix", func() {
+		full := openapi.PerformerResource{Name: openapi.NewOptString("Subgirl0831")}
+		full.Aliases.SetTo([]string{"Subgirl", "Sub Girl"})
+		lookup := &fakePerformerLookup{performer: full, found: true}
+		resolver := NewPornDBPerformerResolver(testLogger(), lookup)
+
+		resource := openapi.PerformerResource{
+			Name: openapi.NewOptString("Subgirl0831"),
+			Face: openapi.NewOptNilString("https://img/face.jpg"),
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("Subgirl0831")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(perf.Name).To(Equal("Subgirl"))
+		Expect(lookup.calls.Load()).To(Equal(int64(1)))
+	})
+
+	It("preserves an attached numeric name when no matching alias exists", func() {
+		full := openapi.PerformerResource{Name: openapi.NewOptString("Jack23")}
+		lookup := &fakePerformerLookup{performer: full, found: true}
+		resolver := NewPornDBPerformerResolver(testLogger(), lookup)
+
+		resource := openapi.PerformerResource{
+			Name: openapi.NewOptString("Jack23"),
+			Face: openapi.NewOptNilString("https://img/face.jpg"),
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("Jack23")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(perf.Name).To(Equal("Jack23"))
 	})
 })
 

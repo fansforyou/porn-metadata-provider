@@ -172,27 +172,52 @@ func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openap
 	}
 
 	pics := r.extractPerformerPictures(name, p)
-	if !pics.any() {
-		// No usable picture in the scene-embedded performer; fall back to a
-		// full performer lookup for picture details.
-		r.backfillPerformerPictures(ctx, name, p, &pics)
-	}
+	displayName := r.resolvePerformerDisplayName(ctx, name, p, &pics)
 
 	if !pics.any() {
 		r.logger.Debug("porndb: performer has no usable picture URL", "name", name)
 	}
 
 	return scene.Performer{
-		Name:         performerDisplayName(p, name),
+		Name:         displayName,
 		ImageURL:     pics.image,
 		ThumbnailURL: pics.thumbnail,
 		FaceURL:      pics.face,
 	}, true, nil
 }
 
+// resolvePerformerDisplayName returns the mapped name, performing a full
+// lookup when picture data is missing or an attached numeric site suffix may
+// have a cleaner canonical alias.
+func (r *pornDBPerformerResolver) resolvePerformerDisplayName(ctx context.Context, name string, p openapi.PerformerResource, pics *performerPictures) string {
+	displayName := performerDisplayName(p, name)
+	if r.lookup == nil {
+		return displayName
+	}
+
+	needsAlias := performerNeedsAliasLookup(p, name)
+	if !needsAlias && pics.any() {
+		return displayName
+	}
+
+	full, found := r.backfillPerformerPictures(ctx, name, p, pics)
+	if !found || !needsAlias {
+		return displayName
+	}
+	if alias := performerAliasDisplayName(p, full); alias != "" {
+		return alias
+	}
+
+	return displayName
+}
+
 // trailingNumericDisambiguation matches a whitespace-separated numeric suffix
 // PornDB can append to a per-site performer name.
 var trailingNumericDisambiguation = regexp.MustCompile(`\s+\d+$`)
+
+// attachedNumericSuffix matches a numeric suffix attached directly to the
+// preceding name text, e.g. "Subgirl0831" or "Jack23".
+var attachedNumericSuffix = regexp.MustCompile(`^(.+[^\d\s])(\d+)$`)
 
 // performerDisplayName removes a numeric per-site disambiguation suffix only
 // when canonical parent data confirms that name itself does not carry that
@@ -239,6 +264,82 @@ func performerNameKey(name string) string {
 	}, name)
 }
 
+// attachedNumericBase returns the part of name before a numeric suffix that is
+// attached directly to it, e.g. "Subgirl0831" -> "Subgirl". Separated suffixes
+// are handled by trailingNumericDisambiguation and are not reported here.
+func attachedNumericBase(name string) (string, bool) {
+	matches := attachedNumericSuffix.FindStringSubmatch(strings.TrimSpace(name))
+	if len(matches) != 3 {
+		return "", false
+	}
+
+	base := strings.TrimSpace(matches[1])
+	if base == "" {
+		return "", false
+	}
+
+	return base, true
+}
+
+// canonicalParentName returns the canonical performer name from a
+// scene-embedded per-site performer.
+func canonicalParentName(p openapi.PerformerResource) string {
+	parent, ok := p.Parent.Get()
+	if !ok {
+		return ""
+	}
+
+	return strings.TrimSpace(optStr(parent.Name))
+}
+
+// performerNeedsAliasLookup reports whether the canonical parent name and the
+// per-site name both carry the same attached numeric suffix. In that case a
+// full performer lookup may expose an alias without the site-specific number.
+func performerNeedsAliasLookup(p openapi.PerformerResource, name string) bool {
+	parentName := canonicalParentName(p)
+	if parentName == "" {
+		return false
+	}
+	if _, ok := attachedNumericBase(parentName); !ok {
+		return false
+	}
+	if _, ok := attachedNumericBase(name); !ok {
+		return false
+	}
+
+	return performerNameKey(name) == performerNameKey(parentName)
+}
+
+// performerAliasDisplayName returns a canonical alias when PornDB's canonical
+// performer name carries an attached numeric site suffix, e.g. "Subgirl" for
+// "Subgirl0831". It only trusts an alias that exactly matches the base name,
+// so legitimate names like "Jack23" remain unchanged when no such alias exists.
+func performerAliasDisplayName(p openapi.PerformerResource, full openapi.PerformerResource) string {
+	parentName := canonicalParentName(p)
+	base, ok := attachedNumericBase(parentName)
+	if !ok {
+		return ""
+	}
+	if performerNameKey(optStr(full.Name)) != performerNameKey(parentName) {
+		return ""
+	}
+
+	aliases, ok := full.Aliases.Get()
+	if !ok {
+		return ""
+	}
+
+	baseKey := performerNameKey(base)
+	for _, alias := range aliases {
+		alias = strings.TrimSpace(alias)
+		if alias != "" && performerNameKey(alias) == baseKey {
+			return alias
+		}
+	}
+
+	return ""
+}
+
 // performerPictures holds resolved performer picture URLs.
 type performerPictures struct {
 	face      *url.URL
@@ -273,19 +374,58 @@ func (r *pornDBPerformerResolver) extractPerformerPictures(name string, p openap
 // identifier candidates are tried because scene-embedded performers reference
 // scene-specific ids/slugs that don't always resolve. A lookup that finds
 // nothing or errors is logged and leaves pics unchanged.
-func (r *pornDBPerformerResolver) backfillPerformerPictures(ctx context.Context, name string, p openapi.PerformerResource, pics *performerPictures) {
-	ids := performerIdentifiers(p)
+func (r *pornDBPerformerResolver) backfillPerformerPictures(ctx context.Context, name string, p openapi.PerformerResource, pics *performerPictures) (openapi.PerformerResource, bool) {
+	ids, aliasIdentifier := performerLookupIdentifiers(p, name)
 	if len(ids) == 0 {
 		r.logger.Debug("porndb: performer has no picture and no identifier to look up", "name", name)
 
-		return
+		return openapi.PerformerResource{}, false
 	}
 
-	r.logger.Debug("porndb: performer picture missing in scene; performing performer lookup",
-		"name", name, "identifiers", ids, "id", optStr(p.ID), "slug", optStr(p.Slug))
+	if pics.any() {
+		r.logger.Debug("porndb: performer alias lookup",
+			"name", name, "identifiers", ids, "id", optStr(p.ID), "slug", optStr(p.Slug))
+	} else {
+		r.logger.Debug("porndb: performer picture missing in scene; performing performer lookup",
+			"name", name, "identifiers", ids, "id", optStr(p.ID), "slug", optStr(p.Slug))
+	}
 
-	var full openapi.PerformerResource
-	var found bool
+	full, found := r.findFullPerformer(ctx, name, ids, aliasIdentifier)
+	if !found {
+		r.logger.Debug("porndb: performer lookup found nothing; keeping performer unchanged",
+			"name", name, "identifiers", ids)
+
+		return openapi.PerformerResource{}, false
+	}
+
+	r.applyPerformerPictures(name, full, pics)
+
+	r.logger.Debug("porndb: performer lookup completed",
+		"name", name, "has_picture", pics.any(),
+		"face", urlValueOrEmpty(pics.face), "image", urlValueOrEmpty(pics.image),
+		"thumbnail", urlValueOrEmpty(pics.thumbnail))
+
+	return full, true
+}
+
+// performerLookupIdentifiers returns lookup candidates and, when an attached
+// numeric suffix needs an alias, the canonical parent name to try first.
+func performerLookupIdentifiers(p openapi.PerformerResource, name string) ([]string, string) {
+	ids := performerIdentifiers(p)
+	if !performerNeedsAliasLookup(p, name) {
+		return ids, ""
+	}
+
+	parentName := canonicalParentName(p)
+	if parentName == "" {
+		return ids, ""
+	}
+
+	return append([]string{parentName}, ids...), parentName
+}
+
+// findFullPerformer tries lookup identifiers until one returns a performer.
+func (r *pornDBPerformerResolver) findFullPerformer(ctx context.Context, name string, ids []string, aliasIdentifier string) (openapi.PerformerResource, bool) {
 	for _, identifier := range ids {
 		r.logger.Debug("porndb: trying performer identifier", "name", name, "identifier", identifier)
 
@@ -302,22 +442,22 @@ func (r *pornDBPerformerResolver) backfillPerformerPictures(ctx context.Context,
 
 			continue
 		}
+		if identifier == aliasIdentifier && performerNameKey(optStr(f.Name)) != performerNameKey(aliasIdentifier) {
+			r.logger.Debug("porndb: canonical performer lookup returned a different name; trying next identifier",
+				"name", name, "identifier", identifier, "canonical", optStr(f.Name))
 
-		full = f
-		found = true
+			continue
+		}
 
-		break
+		return f, true
 	}
 
-	if !found {
-		r.logger.Debug("porndb: performer lookup found nothing; keeping performer without picture",
-			"name", name, "identifiers", ids)
+	return openapi.PerformerResource{}, false
+}
 
-		return
-	}
-
-	// Backfill only fields that are still missing; never overwrite a usable
-	// picture from the scene payload.
+// applyPerformerPictures backfills only fields that are still missing; never
+// overwrite a usable picture from the scene payload.
+func (r *pornDBPerformerResolver) applyPerformerPictures(name string, full openapi.PerformerResource, pics *performerPictures) {
 	from := r.extractPerformerPictures(name, full)
 	if pics.face == nil {
 		pics.face = from.face
@@ -328,11 +468,6 @@ func (r *pornDBPerformerResolver) backfillPerformerPictures(ctx context.Context,
 	if pics.thumbnail == nil {
 		pics.thumbnail = from.thumbnail
 	}
-
-	r.logger.Debug("porndb: performer lookup completed",
-		"name", name, "has_picture", pics.any(),
-		"face", urlValueOrEmpty(pics.face), "image", urlValueOrEmpty(pics.image),
-		"thumbnail", urlValueOrEmpty(pics.thumbnail))
 }
 
 // leadingNumericPrefix matches a scene-specific numeric prefix on a slug,
