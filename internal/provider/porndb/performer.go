@@ -180,10 +180,28 @@ func (r *pornDBPerformerResolver) ResolvePerformer(ctx context.Context, p openap
 
 	return scene.Performer{
 		Name:         displayName,
+		Character:    performerCharacterName(p, name, displayName),
 		ImageURL:     pics.image,
 		ThumbnailURL: pics.thumbnail,
 		FaceURL:      pics.face,
 	}, true, nil
+}
+
+// performerCharacterName returns the site-credited "as" name when it is a
+// shortened form of the canonical parent name, e.g. "Abella" when the display
+// name is "Abella Danger". Numeric disambiguation suffixes are not credited as
+// character names.
+func performerCharacterName(p openapi.PerformerResource, name, displayName string) *string {
+	if displayName == name {
+		return nil
+	}
+	if _, ok := canonicalNameExtension(name, canonicalParentName(p)); !ok {
+		return nil
+	}
+
+	character := name
+
+	return &character
 }
 
 // resolvePerformerDisplayName returns the mapped name, performing a full
@@ -222,18 +240,23 @@ var attachedNumericSuffix = regexp.MustCompile(`^(.+[^\d\s])(\d+)$`)
 // performerDisplayName removes a numeric per-site disambiguation suffix only
 // when canonical parent data confirms that name itself does not carry that
 // number. Legitimate numeric names, numeric characters inside names, and
-// attached numeric characters are preserved.
+// attached numeric characters are preserved. When a site uses a shortened
+// stage name, the canonical parent name is preferred, e.g. "Abella" for
+// "Abella Danger".
 func performerDisplayName(p openapi.PerformerResource, name string) string {
 	name = strings.TrimSpace(name)
-	if !trailingNumericDisambiguation.MatchString(name) {
-		return name
-	}
-	parent, hasParent := p.Parent.Get()
-	if !hasParent {
+	if name == "" {
 		return name
 	}
 
-	parentName := strings.TrimSpace(optStr(parent.Name))
+	parentName := canonicalParentName(p)
+	if !trailingNumericDisambiguation.MatchString(name) {
+		if fullName, ok := canonicalNameExtension(name, parentName); ok {
+			return fullName
+		}
+
+		return name
+	}
 	if parentName == "" || strings.EqualFold(parentName, name) {
 		return name
 	}
@@ -250,6 +273,37 @@ func performerDisplayName(p openapi.PerformerResource, name string) string {
 	}
 
 	return trimmed
+}
+
+// canonicalNameExtension returns canonical when name is a complete-word
+// prefix of it, e.g. "Abella" for "Abella Danger" or "Malena" for
+// "Malena Nazionale". A character-level prefix such as "Ana" for
+// "Anastasia" is not enough.
+func canonicalNameExtension(name, canonical string) (string, bool) {
+	name = strings.TrimSpace(name)
+	canonical = strings.TrimSpace(canonical)
+	if name == "" || canonical == "" {
+		return "", false
+	}
+	// Numeric names are handled by the disambiguation logic above; never
+	// assume that extra words on a parent make a numbered name a shortening.
+	if strings.IndexFunc(name, unicode.IsDigit) >= 0 {
+		return "", false
+	}
+
+	nameWords := strings.Fields(name)
+	canonicalWords := strings.Fields(canonical)
+	if len(nameWords) >= len(canonicalWords) {
+		return "", false
+	}
+
+	for i, word := range nameWords {
+		if performerNameKey(word) != performerNameKey(canonicalWords[i]) {
+			return "", false
+		}
+	}
+
+	return canonical, true
 }
 
 // performerNameKey normalizes a performer name for comparisons that should

@@ -71,6 +71,9 @@ type Collection struct {
 type Performer struct {
 	// Name is the performer's display name.
 	Name string
+	// Character is the credited "as" name when it differs from Name, if any.
+	// Plex renders it as the cast member's role. Nil means absent.
+	Character *string
 	// ImageURL is the performer's primary (typically full-body) image, if
 	// any.
 	ImageURL *url.URL

@@ -122,16 +122,18 @@ curl -sS "$PROVIDER/library/metadata/$SCENE" \
 ### What my provider sends
 
 Cast is emitted as `Role[]` on the movie metadata; `Role[].thumb` is the cast
-picture. `thumb` is chosen in order **`face` → `thumbnail` → `image`** (and a
-`posters` entry is used for `image` when no explicit image is set). `thumb` is
-empty when no usable picture survived. Scene-embedded `posters` on performers
-are considered. Invalid/unresolvable picture URLs are dropped (logged) and not
+picture. `Role[].role` carries the site-credited shortened name when it differs
+from the canonical performer name (for example, `Abella Danger` as `Abella`).
+`thumb` is chosen in order **`face` → `thumbnail` → `image`** (and a `posters`
+entry is used for `image` when no explicit image is set). `thumb` is empty when
+no usable picture survived. Scene-embedded `posters` on performers are
+considered. Invalid/unresolvable picture URLs are dropped (logged) and not
 emitted.
 
 ```bash
-# is Role[].thumb populated?
+# is Role[].thumb populated, and is there an "as" role?
 curl -sS "$PROVIDER/library/metadata/$SCENE" \
-  | jq '.MediaContainer.Metadata[0].Role[] | {tag, thumb}'
+  | jq '.MediaContainer.Metadata[0].Role[] | {tag, role, thumb}'
 ```
 
 ### Debug log lines (require `FANSFORYOU_DEBUG=true`)
