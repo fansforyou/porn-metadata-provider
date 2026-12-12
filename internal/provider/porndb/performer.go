@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/fansforyou/porn-metadata-provider/internal/provider/porndb/openapi"
 	"github.com/fansforyou/porn-metadata-provider/internal/scene"
@@ -211,6 +212,12 @@ func performerDisplayName(p openapi.PerformerResource, name string) string {
 	if parentName == "" || strings.EqualFold(parentName, name) {
 		return name
 	}
+	// A site may spell the canonical name with separators, for example
+	// "Jack 23" for canonical "Jack23". In that case the number is part
+	// of the performer's name, not a disambiguation suffix.
+	if performerNameKey(name) == performerNameKey(parentName) {
+		return name
+	}
 
 	trimmed := strings.TrimSpace(trailingNumericDisambiguation.ReplaceAllString(name, ""))
 	if trimmed == "" {
@@ -218,6 +225,18 @@ func performerDisplayName(p openapi.PerformerResource, name string) string {
 	}
 
 	return trimmed
+}
+
+// performerNameKey normalizes a performer name for comparisons that should
+// ignore spacing and punctuation but preserve letters and digits.
+func performerNameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+
+		return -1
+	}, name)
 }
 
 // performerPictures holds resolved performer picture URLs.

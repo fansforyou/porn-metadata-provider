@@ -26,6 +26,9 @@ var _ = Describe("performer names", func() {
 		Entry("preserves La Sirena 69", "La Sirena 69", "La Sirena 69", "La Sirena 69"),
 		Entry("preserves Jack23", "Jack23", "Jack23", "Jack23"),
 		Entry("preserves Jack23 with unrelated per-site data", "Jack23", "Jack23 canonical", "Jack23"),
+		Entry("preserves Jack 23 when canonical differs only by separators", "Jack 23", "Jack23", "Jack 23"),
+		Entry("preserves the separator variant when removing an extra suffix", "Jack 23 123", "Jack23", "Jack 23"),
+		Entry("preserves a numeric canonical name with different separators", "La Sirena 69", "LaSirena69", "La Sirena 69"),
 		Entry("preserves a legitimate numeric canonical name", "Sybil 57574", "Sybil 57574", "Sybil 57574"),
 		Entry("preserves a numeric suffix without canonical data", "Sybil 57574", "", "Sybil 57574"),
 		Entry("preserves numeric characters inside the name", "Sybil 57574 Kailena", "Sybil Kailena", "Sybil 57574 Kailena"),
@@ -79,6 +82,21 @@ var _ = Describe("performer names", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(perf.Name).To(Equal("La Sirena 69"))
+	})
+
+	It("preserves Jack 23 from a per-site name when canonical is Jack23", func() {
+		resolver := NewPornDBPerformerResolver(testLogger(), nil)
+		resource := openapi.PerformerResource{
+			Name: openapi.NewOptString("Jack 23"),
+			Face: openapi.NewOptNilString("https://img/face.jpg"),
+		}
+		resource.Parent.SetTo(openapi.PerformerParentResource{Name: openapi.NewOptString("Jack23")})
+
+		perf, ok, err := resolver.ResolvePerformer(context.Background(), resource)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(perf.Name).To(Equal("Jack 23"))
 	})
 })
 
