@@ -662,10 +662,15 @@ func assignCanonicalOrder(p *ParsedScene, segments []string) {
 // to be an actor list.
 var actorListSeparator = regexp.MustCompile(`\s*[,;]\s*|\s+and\s+`)
 
-// actorListIndex returns the index of the first segment that is an
-// explicitly multi-actor list, or -1.
+// actorListIndex returns the index of the first non-final segment that is an
+// explicitly multi-actor list, or -1. The final segment is always the title,
+// so a comma there belongs to the title (e.g. `Sasha, First Person View`)
+// rather than marking an actor list.
 func actorListIndex(segments []string) int {
-	for i, seg := range segments {
+	if len(segments) < 2 {
+		return -1
+	}
+	for i, seg := range segments[:len(segments)-1] {
 		if actorListSeparator.MatchString(seg) {
 			return i
 		}
