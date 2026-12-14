@@ -117,12 +117,14 @@ Details:
   is **actors**; with fewer segments, fields are filled gracefully
   (`Studio - Title`, or title only).
 - **Actors** are comma-, semicolon-, `&`-, `+`-, or ` and `-separated within
-  their segment; order is preserved. When a segment is a **comma-, `;`-, or
-  ` and `-separated actor list** (`actor1, actor2`), it is taken as the actor
-  slot and everything after it is the **title, rejoined with ` - `**, so a
-  title that itself contains ` - ` survives (e.g. `Studio - Date - actor1,
-  actor2 - Part One - Scene 3` → title `Part One - Scene 3`; a stray
-  non-list segment after the actor list is not swallowed into cast).
+  their segment; order is preserved. When a non-final segment is a
+  **comma-, `;`-, or ` and `-separated actor list** (`actor1, actor2`), it is
+  taken as the actor slot and everything after it is the **title, rejoined
+  with ` - `**, so a title that itself contains ` - ` survives (e.g.
+  `Studio - Date - actor1, actor2 - Part One - Scene 3` → title
+  `Part One - Scene 3`; a stray non-list segment after the actor list is not
+  swallowed into cast). The final segment is always the title, so a comma
+  there stays in the title (e.g. `Studio - Date - Actor - Title, Part Two`).
 - The strict `Studio - YYYY-MM-DD - actor1, actor2 - Title` ordering is
   simply a special case of the above (ISO `YYYY-MM-DD`, comma actors); other
   orderings, separators, and date positions still parse.
