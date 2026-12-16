@@ -36,11 +36,14 @@
 //  9. `SceneResource.description` is declared non-nullable but the API returns
 //     `null` for scenes without a description, which breaks decoding
 //     `GET /scenes`. It is marked `nullable`.
-//  10. `PerformerResource.extras.links` is declared as a nullable string map but
+//  10. `SceneResource.url` is declared non-nullable but the API returns `null`
+//     for scenes without a canonical source URL, which breaks decoding
+//     `GET /scenes`. It is marked `nullable`.
+//  11. `PerformerResource.extras.links` is declared as a nullable string map but
 //     the API returns `[]` for performers without links, which breaks decoding
 //     `GET /performers/{identifier}`. The field is unused here, so it is made
 //     free-form to accept an object, array, or null.
-//  11. `PerformerResource.parent` is added for per-site performers, which embed
+//  12. `PerformerResource.parent` is added for per-site performers, which embed
 //     the canonical performer used to distinguish legitimate numeric names
 //     from numeric per-site disambiguation suffixes.
 //
@@ -79,6 +82,7 @@ var fixers = []fixer{
 	{name: "deepObject parameter maps", apply: fixDeepObjectParameters},
 	{name: "performer nullable properties", apply: fixPerformerNullables},
 	{name: "SceneResource.description nullable", apply: fixSceneResourceDescriptionNullable},
+	{name: "SceneResource.url nullable", apply: fixSceneResourceURLNullable},
 	{name: "PerformerResource.extras.links free-form", apply: fixPerformerResourceExtrasLinks},
 	{name: "PerformerResource.parent", apply: fixPerformerResourceParent},
 }
@@ -436,6 +440,30 @@ func fixSceneResourceDescriptionNullable(doc map[string]any) (bool, error) {
 		return false, fmt.Errorf("SceneResource.properties is %T, want object", sceneResource["properties"])
 	}
 	rawProp, ok := props["description"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	if rawProp["nullable"] == true {
+		return false, nil
+	}
+	rawProp["nullable"] = true
+
+	return true, nil
+}
+
+// fixSceneResourceURLNullable marks SceneResource.url as nullable: the API
+// returns `null` for scenes without a canonical source URL, which would
+// otherwise break generated decoders.
+func fixSceneResourceURLNullable(doc map[string]any) (bool, error) {
+	sceneResource, ok := componentSchemas(doc)["SceneResource"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	props, ok := sceneResource["properties"].(map[string]any)
+	if !ok {
+		return false, fmt.Errorf("SceneResource.properties is %T, want object", sceneResource["properties"])
+	}
+	rawProp, ok := props["url"].(map[string]any)
 	if !ok {
 		return false, nil
 	}

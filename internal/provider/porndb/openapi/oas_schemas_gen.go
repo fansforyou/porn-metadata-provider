@@ -8018,7 +8018,7 @@ type SceneResource struct {
 	Title   OptString       `json:"title"`
 	Trailer OptNilString    `json:"trailer"`
 	Type    OptString       `json:"type"`
-	URL     OptString       `json:"url"`
+	URL     OptNilString    `json:"url"`
 }
 
 // GetNumericID returns the value of NumericID.
@@ -8187,7 +8187,7 @@ func (s *SceneResource) GetType() OptString {
 }
 
 // GetURL returns the value of URL.
-func (s *SceneResource) GetURL() OptString {
+func (s *SceneResource) GetURL() OptNilString {
 	return s.URL
 }
 
@@ -8357,7 +8357,7 @@ func (s *SceneResource) SetType(val OptString) {
 }
 
 // SetURL sets the value of URL.
-func (s *SceneResource) SetURL(val OptString) {
+func (s *SceneResource) SetURL(val OptNilString) {
 	s.URL = val
 }
 
