@@ -261,6 +261,37 @@ var _ = Describe("fixporndbspec", func() {
 		})
 	})
 
+	Describe("SceneResource.url", func() {
+		It("marks url as nullable", func() {
+			doc := decodeSpec(`{
+				"components": {"schemas": {"SceneResource": {"properties": {
+					"url": {"type": "string"},
+					"title": {"type": "string"}
+				}}}}
+			}`)
+
+			applied, err := fixSceneResourceURLNullable(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeTrue())
+
+			props := schemaProps(doc, "SceneResource")
+			Expect(props["url"]).To(Equal(map[string]any{"type": "string", "nullable": true}))
+			Expect(props["title"]).To(Equal(map[string]any{"type": "string"}))
+		})
+
+		It("is a no-op when url is already nullable", func() {
+			doc := decodeSpec(`{
+				"components": {"schemas": {"SceneResource": {"properties": {
+					"url": {"type": "string", "nullable": true}
+				}}}}
+			}`)
+
+			applied, err := fixSceneResourceURLNullable(doc)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeFalse())
+		})
+	})
+
 	Describe("applyFixers", func() {
 		It("repairs a document containing every defect and is idempotent", func() {
 			doc := decodeSpec(`{
