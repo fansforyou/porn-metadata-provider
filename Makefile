@@ -36,7 +36,7 @@ fix-spec: download-spec
 
 # Regenerate the ogen client from the repaired spec.
 generate:
-	go tool ogen -clean -package openapi -target $(GEN_DIR) $(FIXED_SPEC)
+	go tool ogen -clean -package openapi -target $(GEN_DIR) -config ogen.yml $(FIXED_SPEC)
 
 # Download, repair, and regenerate the client in one step. The recipe (rather
 # than prerequisites) enforces ordering so this is safe under `make -j`.
@@ -49,7 +49,7 @@ regenerate:
 verify-generated: fix-spec
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
 	cp $(FIXED_SPEC) "$$tmp/spec.json"; \
-	go tool ogen -package openapi -target "$$tmp/out" "$$tmp/spec.json"; \
+	go tool ogen -package openapi -target "$$tmp/out" -config ogen.yml "$$tmp/spec.json"; \
 	diff -ru --exclude=cache $(GEN_DIR) "$$tmp/out" \
 		|| (echo "generated code is out of date; run 'make regenerate'" >&2; exit 1)
 
