@@ -1,2 +1,7 @@
 generator:
   ignore_not_implemented: ["discriminator inference"]
+  features:
+    disable:
+      - "paths/server"
+      - "webhooks/server"
+      - "ogen/unimplemented"
