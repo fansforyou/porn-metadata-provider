@@ -33,7 +33,7 @@ type Handler interface {
 	// Create Jav.
 	//
 	// POST /jav
-	CreateJav(ctx context.Context, req OptSceneDataObject) (CreateJavRes, error)
+	CreateJav(ctx context.Context, req OptSceneDataObject, params CreateJavParams) (CreateJavRes, error)
 	// CreateJavHash implements createJavHash operation.
 	//
 	// Create Jav Hash.
@@ -45,7 +45,7 @@ type Handler interface {
 	// Create Movies.
 	//
 	// POST /movies
-	CreateMovie(ctx context.Context, req OptSceneDataObject) (CreateMovieRes, error)
+	CreateMovie(ctx context.Context, req OptSceneDataObject, params CreateMovieParams) (CreateMovieRes, error)
 	// CreateMovieHash implements createMovieHash operation.
 	//
 	// Create Movies Hash.
@@ -63,7 +63,7 @@ type Handler interface {
 	// Create Scenes.
 	//
 	// POST /scenes
-	CreateScene(ctx context.Context, req OptSceneDataObject) (CreateSceneRes, error)
+	CreateScene(ctx context.Context, req OptSceneDataObject, params CreateSceneParams) (CreateSceneRes, error)
 	// CreateSceneHash implements createSceneHash operation.
 	//
 	// Create Scenes Hash.

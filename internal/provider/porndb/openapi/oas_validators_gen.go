@@ -2185,15 +2185,8 @@ func (s *SceneDataObject) Validate() error {
 		})
 	}
 	if err := func() error {
-		if value, ok := s.Type.Get(); ok {
-			if err := func() error {
-				if err := value.Validate(); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return err
-			}
+		if err := s.Type.Validate(); err != nil {
+			return err
 		}
 		return nil
 	}(); err != nil {
@@ -2458,6 +2451,19 @@ func (s *SceneResource) Validate() error {
 	return nil
 }
 
+func (s SceneType) Validate() error {
+	switch s {
+	case "JAV":
+		return nil
+	case "Movie":
+		return nil
+	case "Scene":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s SceneTypeEnum) Validate() error {
 	switch s {
 	case "JAV":
@@ -2637,6 +2643,27 @@ func (s SearchSiteOperationEnum) Validate() error {
 	case "Site/Parent":
 		return nil
 	case "Site/Parent/Network":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s SiteOrderEnum) Validate() error {
+	switch s {
+	case "ASC_NAME":
+		return nil
+	case "DESC_NAME":
+		return nil
+	case "MOST_RELEVANT":
+		return nil
+	case "RECENTLY_CREATED":
+		return nil
+	case "RECENTLY_UPDATED":
+		return nil
+	case "REVERSE_CREATED":
+		return nil
+	case "REVERSE_UPDATED":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)

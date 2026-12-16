@@ -314,13 +314,54 @@ func decodeCheckCollectionParams(args [0]string, argsEscaped bool, r *http.Reque
 	return params, nil
 }
 
+// CreateJavParams is parameters of createJav operation.
+type CreateJavParams struct {
+	// The type of scene to get.
+	PathType SceneType
+}
+
+func unpackCreateJavParams(packed middleware.Parameters) (params CreateJavParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
+	return params
+}
+
+func decodeCreateJavParams(args [0]string, argsEscaped bool, r *http.Request) (params CreateJavParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // CreateJavHashParams is parameters of createJavHash operation.
 type CreateJavHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackCreateJavHashParams(packed middleware.Parameters) (params CreateJavHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -332,6 +373,17 @@ func unpackCreateJavHashParams(packed middleware.Parameters) (params CreateJavHa
 }
 
 func decodeCreateJavHashParams(args [1]string, argsEscaped bool, r *http.Request) (params CreateJavHashParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -380,13 +432,54 @@ func decodeCreateJavHashParams(args [1]string, argsEscaped bool, r *http.Request
 	return params, nil
 }
 
+// CreateMovieParams is parameters of createMovie operation.
+type CreateMovieParams struct {
+	// The type of scene to get.
+	PathType SceneType
+}
+
+func unpackCreateMovieParams(packed middleware.Parameters) (params CreateMovieParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
+	return params
+}
+
+func decodeCreateMovieParams(args [0]string, argsEscaped bool, r *http.Request) (params CreateMovieParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // CreateMovieHashParams is parameters of createMovieHash operation.
 type CreateMovieHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackCreateMovieHashParams(packed middleware.Parameters) (params CreateMovieHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -398,6 +491,17 @@ func unpackCreateMovieHashParams(packed middleware.Parameters) (params CreateMov
 }
 
 func decodeCreateMovieHashParams(args [1]string, argsEscaped bool, r *http.Request) (params CreateMovieHashParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -446,13 +550,54 @@ func decodeCreateMovieHashParams(args [1]string, argsEscaped bool, r *http.Reque
 	return params, nil
 }
 
+// CreateSceneParams is parameters of createScene operation.
+type CreateSceneParams struct {
+	// The type of scene to get.
+	PathType SceneType
+}
+
+func unpackCreateSceneParams(packed middleware.Parameters) (params CreateSceneParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
+	return params
+}
+
+func decodeCreateSceneParams(args [0]string, argsEscaped bool, r *http.Request) (params CreateSceneParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // CreateSceneHashParams is parameters of createSceneHash operation.
 type CreateSceneHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackCreateSceneHashParams(packed middleware.Parameters) (params CreateSceneHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -464,6 +609,17 @@ func unpackCreateSceneHashParams(packed middleware.Parameters) (params CreateSce
 }
 
 func decodeCreateSceneHashParams(args [1]string, argsEscaped bool, r *http.Request) (params CreateSceneHashParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -1025,13 +1181,22 @@ func decodeFf8a9eed4050230f99e50e9fd7830a00Params(args [1]string, argsEscaped bo
 
 // FindJavHashParams is parameters of findJavHash operation.
 type FindJavHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Hash.
 	Hash string
 	// Hash Type.
-	Type OptSceneHashEnum `json:",omitempty,omitzero"`
+	QueryType OptSceneHashEnum `json:",omitempty,omitzero"`
 }
 
 func unpackFindJavHashParams(packed middleware.Parameters) (params FindJavHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "hash",
@@ -1045,7 +1210,7 @@ func unpackFindJavHashParams(packed middleware.Parameters) (params FindJavHashPa
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
-			params.Type = v.(OptSceneHashEnum)
+			params.QueryType = v.(OptSceneHashEnum)
 		}
 	}
 	return params
@@ -1053,6 +1218,17 @@ func unpackFindJavHashParams(packed middleware.Parameters) (params FindJavHashPa
 
 func decodeFindJavHashParams(args [1]string, argsEscaped bool, r *http.Request) (params FindJavHashParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: hash.
 	if err := func() error {
 		param := args[0]
@@ -1108,7 +1284,7 @@ func decodeFindJavHashParams(args [1]string, argsEscaped bool, r *http.Request) 
 
 		if err := q.HasParam(cfg); err == nil {
 			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
-				var paramsDotTypeVal SceneHashEnum
+				var paramsDotQueryTypeVal SceneHashEnum
 				if err := func() error {
 					val, err := d.DecodeValue()
 					if err != nil {
@@ -1120,18 +1296,18 @@ func decodeFindJavHashParams(args [1]string, argsEscaped bool, r *http.Request) 
 						return err
 					}
 
-					paramsDotTypeVal = SceneHashEnum(c)
+					paramsDotQueryTypeVal = SceneHashEnum(c)
 					return nil
 				}(); err != nil {
 					return err
 				}
-				params.Type.SetTo(paramsDotTypeVal)
+				params.QueryType.SetTo(paramsDotQueryTypeVal)
 				return nil
 			}); err != nil {
 				return err
 			}
 			if err := func() error {
-				if value, ok := params.Type.Get(); ok {
+				if value, ok := params.QueryType.Get(); ok {
 					if err := func() error {
 						if err := value.Validate(); err != nil {
 							return err
@@ -1159,6 +1335,8 @@ func decodeFindJavHashParams(args [1]string, argsEscaped bool, r *http.Request) 
 
 // FindMovieHashParams is parameters of findMovieHash operation.
 type FindMovieHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Hash.
 	Hash string
 	// Hash Type.
@@ -1166,6 +1344,13 @@ type FindMovieHashParams struct {
 }
 
 func unpackFindMovieHashParams(packed middleware.Parameters) (params FindMovieHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "hash",
@@ -1187,6 +1372,17 @@ func unpackFindMovieHashParams(packed middleware.Parameters) (params FindMovieHa
 
 func decodeFindMovieHashParams(args [1]string, argsEscaped bool, r *http.Request) (params FindMovieHashParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: hash.
 	if err := func() error {
 		param := args[0]
@@ -1293,6 +1489,8 @@ func decodeFindMovieHashParams(args [1]string, argsEscaped bool, r *http.Request
 
 // FindSceneHashParams is parameters of findSceneHash operation.
 type FindSceneHashParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Hash.
 	Hash string
 	// Hash Type.
@@ -1300,6 +1498,13 @@ type FindSceneHashParams struct {
 }
 
 func unpackFindSceneHashParams(packed middleware.Parameters) (params FindSceneHashParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "hash",
@@ -1321,6 +1526,17 @@ func unpackFindSceneHashParams(packed middleware.Parameters) (params FindSceneHa
 
 func decodeFindSceneHashParams(args [1]string, argsEscaped bool, r *http.Request) (params FindSceneHashParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: hash.
 	if err := func() error {
 		param := args[0]
@@ -1427,6 +1643,8 @@ func decodeFindSceneHashParams(args [1]string, argsEscaped bool, r *http.Request
 
 // GetJavParams is parameters of getJav operation.
 type GetJavParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	// Add to collection.
@@ -1434,6 +1652,13 @@ type GetJavParams struct {
 }
 
 func unpackGetJavParams(packed middleware.Parameters) (params GetJavParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -1455,6 +1680,17 @@ func unpackGetJavParams(packed middleware.Parameters) (params GetJavParams) {
 
 func decodeGetJavParams(args [1]string, argsEscaped bool, r *http.Request) (params GetJavParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -1546,11 +1782,20 @@ func decodeGetJavParams(args [1]string, argsEscaped bool, r *http.Request) (para
 
 // GetJavSimilarParams is parameters of getJavSimilar operation.
 type GetJavSimilarParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackGetJavSimilarParams(packed middleware.Parameters) (params GetJavSimilarParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -1562,6 +1807,17 @@ func unpackGetJavSimilarParams(packed middleware.Parameters) (params GetJavSimil
 }
 
 func decodeGetJavSimilarParams(args [1]string, argsEscaped bool, r *http.Request) (params GetJavSimilarParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -1612,10 +1868,19 @@ func decodeGetJavSimilarParams(args [1]string, argsEscaped bool, r *http.Request
 
 // GetJavSimilarByIDsParams is parameters of getJavSimilarByIDs operation.
 type GetJavSimilarByIDsParams struct {
-	Ids string
+	// The type of scene to get.
+	PathType SceneType
+	Ids      string
 }
 
 func unpackGetJavSimilarByIDsParams(packed middleware.Parameters) (params GetJavSimilarByIDsParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "ids",
@@ -1628,6 +1893,17 @@ func unpackGetJavSimilarByIDsParams(packed middleware.Parameters) (params GetJav
 
 func decodeGetJavSimilarByIDsParams(args [0]string, argsEscaped bool, r *http.Request) (params GetJavSimilarByIDsParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: ids.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -1669,6 +1945,8 @@ func decodeGetJavSimilarByIDsParams(args [0]string, argsEscaped bool, r *http.Re
 
 // GetMovieParams is parameters of getMovie operation.
 type GetMovieParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	// Add to collection.
@@ -1676,6 +1954,13 @@ type GetMovieParams struct {
 }
 
 func unpackGetMovieParams(packed middleware.Parameters) (params GetMovieParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -1697,6 +1982,17 @@ func unpackGetMovieParams(packed middleware.Parameters) (params GetMovieParams) 
 
 func decodeGetMovieParams(args [1]string, argsEscaped bool, r *http.Request) (params GetMovieParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -1788,11 +2084,20 @@ func decodeGetMovieParams(args [1]string, argsEscaped bool, r *http.Request) (pa
 
 // GetMoviesSimilarParams is parameters of getMoviesSimilar operation.
 type GetMoviesSimilarParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackGetMoviesSimilarParams(packed middleware.Parameters) (params GetMoviesSimilarParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -1804,6 +2109,17 @@ func unpackGetMoviesSimilarParams(packed middleware.Parameters) (params GetMovie
 }
 
 func decodeGetMoviesSimilarParams(args [1]string, argsEscaped bool, r *http.Request) (params GetMoviesSimilarParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -1854,10 +2170,19 @@ func decodeGetMoviesSimilarParams(args [1]string, argsEscaped bool, r *http.Requ
 
 // GetMoviesSimilarByIDsParams is parameters of getMoviesSimilarByIDs operation.
 type GetMoviesSimilarByIDsParams struct {
-	Ids string
+	// The type of scene to get.
+	PathType SceneType
+	Ids      string
 }
 
 func unpackGetMoviesSimilarByIDsParams(packed middleware.Parameters) (params GetMoviesSimilarByIDsParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "ids",
@@ -1870,6 +2195,17 @@ func unpackGetMoviesSimilarByIDsParams(packed middleware.Parameters) (params Get
 
 func decodeGetMoviesSimilarByIDsParams(args [0]string, argsEscaped bool, r *http.Request) (params GetMoviesSimilarByIDsParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: ids.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -1977,6 +2313,8 @@ func decodeGetPerformerParams(args [1]string, argsEscaped bool, r *http.Request)
 
 // GetPerformerJavParams is parameters of getPerformerJav operation.
 type GetPerformerJavParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -1984,6 +2322,13 @@ type GetPerformerJavParams struct {
 }
 
 func unpackGetPerformerJavParams(packed middleware.Parameters) (params GetPerformerJavParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -2014,6 +2359,17 @@ func unpackGetPerformerJavParams(packed middleware.Parameters) (params GetPerfor
 
 func decodeGetPerformerJavParams(args [1]string, argsEscaped bool, r *http.Request) (params GetPerformerJavParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -2206,6 +2562,8 @@ func decodeGetPerformerJavParams(args [1]string, argsEscaped bool, r *http.Reque
 
 // GetPerformerMoviesParams is parameters of getPerformerMovies operation.
 type GetPerformerMoviesParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -2213,6 +2571,13 @@ type GetPerformerMoviesParams struct {
 }
 
 func unpackGetPerformerMoviesParams(packed middleware.Parameters) (params GetPerformerMoviesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -2243,6 +2608,17 @@ func unpackGetPerformerMoviesParams(packed middleware.Parameters) (params GetPer
 
 func decodeGetPerformerMoviesParams(args [1]string, argsEscaped bool, r *http.Request) (params GetPerformerMoviesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -2435,6 +2811,8 @@ func decodeGetPerformerMoviesParams(args [1]string, argsEscaped bool, r *http.Re
 
 // GetPerformerScenesParams is parameters of getPerformerScenes operation.
 type GetPerformerScenesParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -2442,6 +2820,13 @@ type GetPerformerScenesParams struct {
 }
 
 func unpackGetPerformerScenesParams(packed middleware.Parameters) (params GetPerformerScenesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -2472,6 +2857,17 @@ func unpackGetPerformerScenesParams(packed middleware.Parameters) (params GetPer
 
 func decodeGetPerformerScenesParams(args [1]string, argsEscaped bool, r *http.Request) (params GetPerformerScenesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -2964,6 +3360,8 @@ func decodeGetRatingParams(args [0]string, argsEscaped bool, r *http.Request) (p
 
 // GetSceneParams is parameters of getScene operation.
 type GetSceneParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	// Add to collection.
@@ -2971,6 +3369,13 @@ type GetSceneParams struct {
 }
 
 func unpackGetSceneParams(packed middleware.Parameters) (params GetSceneParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -2992,6 +3397,17 @@ func unpackGetSceneParams(packed middleware.Parameters) (params GetSceneParams) 
 
 func decodeGetSceneParams(args [1]string, argsEscaped bool, r *http.Request) (params GetSceneParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -3083,11 +3499,20 @@ func decodeGetSceneParams(args [1]string, argsEscaped bool, r *http.Request) (pa
 
 // GetScenesSimilarParams is parameters of getScenesSimilar operation.
 type GetScenesSimilarParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 }
 
 func unpackGetScenesSimilarParams(packed middleware.Parameters) (params GetScenesSimilarParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -3099,6 +3524,17 @@ func unpackGetScenesSimilarParams(packed middleware.Parameters) (params GetScene
 }
 
 func decodeGetScenesSimilarParams(args [1]string, argsEscaped bool, r *http.Request) (params GetScenesSimilarParams, _ error) {
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -3149,10 +3585,19 @@ func decodeGetScenesSimilarParams(args [1]string, argsEscaped bool, r *http.Requ
 
 // GetScenesSimilarByIDsParams is parameters of getScenesSimilarByIDs operation.
 type GetScenesSimilarByIDsParams struct {
-	Ids string
+	// The type of scene to get.
+	PathType SceneType
+	Ids      string
 }
 
 func unpackGetScenesSimilarByIDsParams(packed middleware.Parameters) (params GetScenesSimilarByIDsParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "ids",
@@ -3165,6 +3610,17 @@ func unpackGetScenesSimilarByIDsParams(packed middleware.Parameters) (params Get
 
 func decodeGetScenesSimilarByIDsParams(args [0]string, argsEscaped bool, r *http.Request) (params GetScenesSimilarByIDsParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: ids.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -3206,6 +3662,8 @@ func decodeGetScenesSimilarByIDsParams(args [0]string, argsEscaped bool, r *http
 
 // GetSiteJavParams is parameters of getSiteJav operation.
 type GetSiteJavParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -3213,6 +3671,13 @@ type GetSiteJavParams struct {
 }
 
 func unpackGetSiteJavParams(packed middleware.Parameters) (params GetSiteJavParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -3243,6 +3708,17 @@ func unpackGetSiteJavParams(packed middleware.Parameters) (params GetSiteJavPara
 
 func decodeGetSiteJavParams(args [1]string, argsEscaped bool, r *http.Request) (params GetSiteJavParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -3435,6 +3911,8 @@ func decodeGetSiteJavParams(args [1]string, argsEscaped bool, r *http.Request) (
 
 // GetSiteMoviesParams is parameters of getSiteMovies operation.
 type GetSiteMoviesParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -3442,6 +3920,13 @@ type GetSiteMoviesParams struct {
 }
 
 func unpackGetSiteMoviesParams(packed middleware.Parameters) (params GetSiteMoviesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -3472,6 +3957,17 @@ func unpackGetSiteMoviesParams(packed middleware.Parameters) (params GetSiteMovi
 
 func decodeGetSiteMoviesParams(args [1]string, argsEscaped bool, r *http.Request) (params GetSiteMoviesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -3664,6 +4160,8 @@ func decodeGetSiteMoviesParams(args [1]string, argsEscaped bool, r *http.Request
 
 // GetSiteScenesParams is parameters of getSiteScenes operation.
 type GetSiteScenesParams struct {
+	// The type of scene to get.
+	PathType SceneType
 	// Identifier for this entity, can be slug, id or uuid.
 	Identifier string
 	Page       OptInt `json:",omitempty,omitzero"`
@@ -3671,6 +4169,13 @@ type GetSiteScenesParams struct {
 }
 
 func unpackGetSiteScenesParams(packed middleware.Parameters) (params GetSiteScenesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "identifier",
@@ -3701,6 +4206,17 @@ func unpackGetSiteScenesParams(packed middleware.Parameters) (params GetSiteScen
 
 func decodeGetSiteScenesParams(args [1]string, argsEscaped bool, r *http.Request) (params GetSiteScenesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode path: identifier.
 	if err := func() error {
 		param := args[0]
@@ -6354,10 +6870,16 @@ func decodeListPerformersParams(args [0]string, argsEscaped bool, r *http.Reques
 
 // ListSitesParams is parameters of listSites operation.
 type ListSitesParams struct {
-	Q       OptString `json:",omitempty,omitzero"`
-	Letter  OptString `json:",omitempty,omitzero"`
-	Page    OptInt    `json:",omitempty,omitzero"`
-	PerPage OptInt    `json:",omitempty,omitzero"`
+	Q           OptString        `json:",omitempty,omitzero"`
+	OrderBy     OptSiteOrderEnum `json:",omitempty,omitzero"`
+	Letter      OptString        `json:",omitempty,omitzero"`
+	Network     OptString        `json:",omitempty,omitzero"`
+	NetworkID   OptInt           `json:",omitempty,omitzero"`
+	Parent      OptString        `json:",omitempty,omitzero"`
+	ParentID    OptInt           `json:",omitempty,omitzero"`
+	IsFavourite OptBool          `json:",omitempty,omitzero"`
+	Page        OptInt           `json:",omitempty,omitzero"`
+	PerPage     OptInt           `json:",omitempty,omitzero"`
 }
 
 func unpackListSitesParams(packed middleware.Parameters) (params ListSitesParams) {
@@ -6372,11 +6894,65 @@ func unpackListSitesParams(packed middleware.Parameters) (params ListSitesParams
 	}
 	{
 		key := middleware.ParameterKey{
+			Name: "orderBy",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.OrderBy = v.(OptSiteOrderEnum)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
 			Name: "letter",
 			In:   "query",
 		}
 		if v, ok := packed[key]; ok {
 			params.Letter = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "network",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Network = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "network_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.NetworkID = v.(OptInt)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "parent",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Parent = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "parent_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.ParentID = v.(OptInt)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "is_favourite",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.IsFavourite = v.(OptBool)
 		}
 	}
 	{
@@ -6443,6 +7019,62 @@ func decodeListSitesParams(args [0]string, argsEscaped bool, r *http.Request) (p
 			Err:  err,
 		}
 	}
+	// Decode query: orderBy.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "orderBy",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotOrderByVal SiteOrderEnum
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotOrderByVal = SiteOrderEnum(c)
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.OrderBy.SetTo(paramsDotOrderByVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.OrderBy.Get(); ok {
+					if err := func() error {
+						if err := value.Validate(); err != nil {
+							return err
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "orderBy",
+			In:   "query",
+			Err:  err,
+		}
+	}
 	// Decode query: letter.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -6480,6 +7112,211 @@ func decodeListSitesParams(args [0]string, argsEscaped bool, r *http.Request) (p
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "letter",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: network.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "network",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotNetworkVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotNetworkVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Network.SetTo(paramsDotNetworkVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "network",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: network_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "network_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotNetworkIDVal int
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToInt(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotNetworkIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.NetworkID.SetTo(paramsDotNetworkIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "network_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: parent.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "parent",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotParentVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotParentVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Parent.SetTo(paramsDotParentVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "parent",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: parent_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "parent_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotParentIDVal int
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToInt(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotParentIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.ParentID.SetTo(paramsDotParentIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "parent_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: is_favourite.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "is_favourite",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotIsFavouriteVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotIsFavouriteVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.IsFavourite.SetTo(paramsDotIsFavouriteVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "is_favourite",
 			In:   "query",
 			Err:  err,
 		}
@@ -6757,6 +7594,8 @@ func decodeListTagsParams(args [0]string, argsEscaped bool, r *http.Request) (pa
 
 // SearchJavParams is parameters of searchJav operation.
 type SearchJavParams struct {
+	// The type of scene to get.
+	PathType            SceneType
 	CategoryID          OptInt                          `json:",omitempty,omitzero"`
 	Date                OptString                       `json:",omitempty,omitzero"`
 	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
@@ -6792,6 +7631,13 @@ type SearchJavParams struct {
 }
 
 func unpackSearchJavParams(packed middleware.Parameters) (params SearchJavParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "category_id",
@@ -7085,6 +7931,17 @@ func unpackSearchJavParams(packed middleware.Parameters) (params SearchJavParams
 
 func decodeSearchJavParams(args [0]string, argsEscaped bool, r *http.Request) (params SearchJavParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: category_id.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -8526,6 +9383,8 @@ func decodeSearchJavParams(args [0]string, argsEscaped bool, r *http.Request) (p
 
 // SearchMoviesParams is parameters of searchMovies operation.
 type SearchMoviesParams struct {
+	// The type of scene to get.
+	PathType            SceneType
 	CategoryID          OptInt                          `json:",omitempty,omitzero"`
 	Date                OptString                       `json:",omitempty,omitzero"`
 	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
@@ -8561,6 +9420,13 @@ type SearchMoviesParams struct {
 }
 
 func unpackSearchMoviesParams(packed middleware.Parameters) (params SearchMoviesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "category_id",
@@ -8854,6 +9720,17 @@ func unpackSearchMoviesParams(packed middleware.Parameters) (params SearchMovies
 
 func decodeSearchMoviesParams(args [0]string, argsEscaped bool, r *http.Request) (params SearchMoviesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: category_id.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -10295,6 +11172,8 @@ func decodeSearchMoviesParams(args [0]string, argsEscaped bool, r *http.Request)
 
 // SearchScenesParams is parameters of searchScenes operation.
 type SearchScenesParams struct {
+	// The type of scene to get.
+	PathType            SceneType
 	CategoryID          OptInt                          `json:",omitempty,omitzero"`
 	Date                OptString                       `json:",omitempty,omitzero"`
 	DateOperation       OptSearchOperationEnum          `json:",omitempty,omitzero"`
@@ -10330,6 +11209,13 @@ type SearchScenesParams struct {
 }
 
 func unpackSearchScenesParams(packed middleware.Parameters) (params SearchScenesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "type",
+			In:   "path",
+		}
+		params.PathType = packed[key].(SceneType)
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "category_id",
@@ -10623,6 +11509,17 @@ func unpackSearchScenesParams(packed middleware.Parameters) (params SearchScenes
 
 func decodeSearchScenesParams(args [0]string, argsEscaped bool, r *http.Request) (params SearchScenesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode path: type.
+	if err := func() error {
+		// Not used.
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "type",
+			In:   "path",
+			Err:  err,
+		}
+	}
 	// Decode query: category_id.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{

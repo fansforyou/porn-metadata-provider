@@ -242,27 +242,27 @@ func (s *CheckCollectionOK) SetValue(val OptBool) {
 
 // Ref: #/components/schemas/ChildSceneDataObject
 type ChildSceneDataObject struct {
-	ExternalID OptString `json:"external_id"`
-	Site       OptString `json:"site"`
+	ExternalID string `json:"external_id"`
+	Site       string `json:"site"`
 }
 
 // GetExternalID returns the value of ExternalID.
-func (s *ChildSceneDataObject) GetExternalID() OptString {
+func (s *ChildSceneDataObject) GetExternalID() string {
 	return s.ExternalID
 }
 
 // GetSite returns the value of Site.
-func (s *ChildSceneDataObject) GetSite() OptString {
+func (s *ChildSceneDataObject) GetSite() string {
 	return s.Site
 }
 
 // SetExternalID sets the value of ExternalID.
-func (s *ChildSceneDataObject) SetExternalID(val OptString) {
+func (s *ChildSceneDataObject) SetExternalID(val string) {
 	s.ExternalID = val
 }
 
 // SetSite sets the value of Site.
-func (s *ChildSceneDataObject) SetSite(val OptString) {
+func (s *ChildSceneDataObject) SetSite(val string) {
 	s.Site = val
 }
 
@@ -1338,8 +1338,8 @@ func (s *ListTagsOrderBy) UnmarshalText(data []byte) error {
 // Ref: #/components/schemas/MarkerDataObject
 type MarkerDataObject struct {
 	End   OptNilString `json:"end"`
-	Name  OptString    `json:"name"`
-	Start OptString    `json:"start"`
+	Name  string       `json:"name"`
+	Start string       `json:"start"`
 }
 
 // GetEnd returns the value of End.
@@ -1348,12 +1348,12 @@ func (s *MarkerDataObject) GetEnd() OptNilString {
 }
 
 // GetName returns the value of Name.
-func (s *MarkerDataObject) GetName() OptString {
+func (s *MarkerDataObject) GetName() string {
 	return s.Name
 }
 
 // GetStart returns the value of Start.
-func (s *MarkerDataObject) GetStart() OptString {
+func (s *MarkerDataObject) GetStart() string {
 	return s.Start
 }
 
@@ -1363,12 +1363,12 @@ func (s *MarkerDataObject) SetEnd(val OptNilString) {
 }
 
 // SetName sets the value of Name.
-func (s *MarkerDataObject) SetName(val OptString) {
+func (s *MarkerDataObject) SetName(val string) {
 	s.Name = val
 }
 
 // SetStart sets the value of Start.
-func (s *MarkerDataObject) SetStart(val OptString) {
+func (s *MarkerDataObject) SetStart(val string) {
 	s.Start = val
 }
 
@@ -3982,6 +3982,52 @@ func (o OptSearchSiteOperationEnum) Or(d SearchSiteOperationEnum) SearchSiteOper
 	return d
 }
 
+// NewOptSiteOrderEnum returns new OptSiteOrderEnum with value set to v.
+func NewOptSiteOrderEnum(v SiteOrderEnum) OptSiteOrderEnum {
+	return OptSiteOrderEnum{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSiteOrderEnum is optional SiteOrderEnum.
+type OptSiteOrderEnum struct {
+	Value SiteOrderEnum
+	Set   bool
+}
+
+// IsSet returns true if OptSiteOrderEnum was set.
+func (o OptSiteOrderEnum) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSiteOrderEnum) Reset() {
+	var v SiteOrderEnum
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSiteOrderEnum) SetTo(v SiteOrderEnum) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSiteOrderEnum) Get() (v SiteOrderEnum, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSiteOrderEnum) Or(d SiteOrderEnum) SiteOrderEnum {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSiteResource returns new OptSiteResource with value set to v.
 func NewOptSiteResource(v SiteResource) OptSiteResource {
 	return OptSiteResource{
@@ -5852,8 +5898,8 @@ type PerformerDataObject struct {
 	Extra     OptString `json:"extra"`
 	Image     OptString `json:"image"`
 	ImageBlob OptString `json:"image_blob"`
-	Name      OptString `json:"name"`
-	Site      OptString `json:"site"`
+	Name      string    `json:"name"`
+	Site      string    `json:"site"`
 	URL       OptString `json:"url"`
 }
 
@@ -5883,12 +5929,12 @@ func (s *PerformerDataObject) GetImageBlob() OptString {
 }
 
 // GetName returns the value of Name.
-func (s *PerformerDataObject) GetName() OptString {
+func (s *PerformerDataObject) GetName() string {
 	return s.Name
 }
 
 // GetSite returns the value of Site.
-func (s *PerformerDataObject) GetSite() OptString {
+func (s *PerformerDataObject) GetSite() string {
 	return s.Site
 }
 
@@ -5923,12 +5969,12 @@ func (s *PerformerDataObject) SetImageBlob(val OptString) {
 }
 
 // SetName sets the value of Name.
-func (s *PerformerDataObject) SetName(val OptString) {
+func (s *PerformerDataObject) SetName(val string) {
 	s.Name = val
 }
 
 // SetSite sets the value of Site.
-func (s *PerformerDataObject) SetSite(val OptString) {
+func (s *PerformerDataObject) SetSite(val string) {
 	s.Site = val
 }
 
@@ -7450,7 +7496,7 @@ type SceneDataObject struct {
 	// Duration of the scene in seconds.
 	Duration OptNilInt `json:"duration"`
 	// External ID of the scene.
-	ExternalID  OptString          `json:"external_id"`
+	ExternalID  string             `json:"external_id"`
 	ForceFields []string           `json:"force_fields"`
 	ForceUpdate OptNilBool         `json:"force_update"`
 	Format      OptNilString       `json:"format"`
@@ -7474,7 +7520,7 @@ type SceneDataObject struct {
 	PosterBlob OptNilString           `json:"poster_blob"`
 	Scenes     []ChildSceneDataObject `json:"scenes"`
 	// The site this scene is on.
-	Site OptString `json:"site"`
+	Site string `json:"site"`
 	// SKU of the scene.
 	Sku OptNilString `json:"sku"`
 	// The store this movie is on.
@@ -7482,10 +7528,10 @@ type SceneDataObject struct {
 	// List of tag names.
 	Tags OptNilStringArray `json:"tags"`
 	// The title of the scene.
-	Title OptString `json:"title"`
+	Title string `json:"title"`
 	// The URL to the scene trailer.
-	Trailer OptNilString     `json:"trailer"`
-	Type    OptSceneTypeEnum `json:"type"`
+	Trailer OptNilString  `json:"trailer"`
+	Type    SceneTypeEnum `json:"type"`
 	// The URL the scene was scraped from.
 	URL OptNilString `json:"url"`
 }
@@ -7521,7 +7567,7 @@ func (s *SceneDataObject) GetDuration() OptNilInt {
 }
 
 // GetExternalID returns the value of ExternalID.
-func (s *SceneDataObject) GetExternalID() OptString {
+func (s *SceneDataObject) GetExternalID() string {
 	return s.ExternalID
 }
 
@@ -7601,7 +7647,7 @@ func (s *SceneDataObject) GetScenes() []ChildSceneDataObject {
 }
 
 // GetSite returns the value of Site.
-func (s *SceneDataObject) GetSite() OptString {
+func (s *SceneDataObject) GetSite() string {
 	return s.Site
 }
 
@@ -7621,7 +7667,7 @@ func (s *SceneDataObject) GetTags() OptNilStringArray {
 }
 
 // GetTitle returns the value of Title.
-func (s *SceneDataObject) GetTitle() OptString {
+func (s *SceneDataObject) GetTitle() string {
 	return s.Title
 }
 
@@ -7631,7 +7677,7 @@ func (s *SceneDataObject) GetTrailer() OptNilString {
 }
 
 // GetType returns the value of Type.
-func (s *SceneDataObject) GetType() OptSceneTypeEnum {
+func (s *SceneDataObject) GetType() SceneTypeEnum {
 	return s.Type
 }
 
@@ -7671,7 +7717,7 @@ func (s *SceneDataObject) SetDuration(val OptNilInt) {
 }
 
 // SetExternalID sets the value of ExternalID.
-func (s *SceneDataObject) SetExternalID(val OptString) {
+func (s *SceneDataObject) SetExternalID(val string) {
 	s.ExternalID = val
 }
 
@@ -7751,7 +7797,7 @@ func (s *SceneDataObject) SetScenes(val []ChildSceneDataObject) {
 }
 
 // SetSite sets the value of Site.
-func (s *SceneDataObject) SetSite(val OptString) {
+func (s *SceneDataObject) SetSite(val string) {
 	s.Site = val
 }
 
@@ -7771,7 +7817,7 @@ func (s *SceneDataObject) SetTags(val OptNilStringArray) {
 }
 
 // SetTitle sets the value of Title.
-func (s *SceneDataObject) SetTitle(val OptString) {
+func (s *SceneDataObject) SetTitle(val string) {
 	s.Title = val
 }
 
@@ -7781,7 +7827,7 @@ func (s *SceneDataObject) SetTrailer(val OptNilString) {
 }
 
 // SetType sets the value of Type.
-func (s *SceneDataObject) SetType(val OptSceneTypeEnum) {
+func (s *SceneDataObject) SetType(val SceneTypeEnum) {
 	s.Type = val
 }
 
@@ -7795,8 +7841,8 @@ type SceneHashBasicResponse struct {
 	CanDelete   OptNilBool  `json:"can_delete"`
 	CreatedAt   OptDateTime `json:"created_at"`
 	Duration    OptInt      `json:"duration"`
-	Hash        OptString   `json:"hash"`
-	SceneID     OptInt      `json:"scene_id"`
+	Hash        string      `json:"hash"`
+	SceneID     int         `json:"scene_id"`
 	Submissions OptInt      `json:"submissions"`
 	Type        jx.Raw      `json:"type"`
 	UpdatedAt   OptDateTime `json:"updated_at"`
@@ -7819,12 +7865,12 @@ func (s *SceneHashBasicResponse) GetDuration() OptInt {
 }
 
 // GetHash returns the value of Hash.
-func (s *SceneHashBasicResponse) GetHash() OptString {
+func (s *SceneHashBasicResponse) GetHash() string {
 	return s.Hash
 }
 
 // GetSceneID returns the value of SceneID.
-func (s *SceneHashBasicResponse) GetSceneID() OptInt {
+func (s *SceneHashBasicResponse) GetSceneID() int {
 	return s.SceneID
 }
 
@@ -7864,12 +7910,12 @@ func (s *SceneHashBasicResponse) SetDuration(val OptInt) {
 }
 
 // SetHash sets the value of Hash.
-func (s *SceneHashBasicResponse) SetHash(val OptString) {
+func (s *SceneHashBasicResponse) SetHash(val string) {
 	s.Hash = val
 }
 
 // SetSceneID sets the value of SceneID.
-func (s *SceneHashBasicResponse) SetSceneID(val OptInt) {
+func (s *SceneHashBasicResponse) SetSceneID(val int) {
 	s.SceneID = val
 }
 
@@ -8480,6 +8526,54 @@ func (s *SceneSearchRequestTags) init() SceneSearchRequestTags {
 	return m
 }
 
+type SceneType string
+
+const (
+	SceneTypeJAV   SceneType = "JAV"
+	SceneTypeMovie SceneType = "Movie"
+	SceneTypeScene SceneType = "Scene"
+)
+
+// AllValues returns all SceneType values.
+func (SceneType) AllValues() []SceneType {
+	return []SceneType{
+		SceneTypeJAV,
+		SceneTypeMovie,
+		SceneTypeScene,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SceneType) MarshalText() ([]byte, error) {
+	switch s {
+	case SceneTypeJAV:
+		return []byte(s), nil
+	case SceneTypeMovie:
+		return []byte(s), nil
+	case SceneTypeScene:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SceneType) UnmarshalText(data []byte) error {
+	switch SceneType(data) {
+	case SceneTypeJAV:
+		*s = SceneTypeJAV
+		return nil
+	case SceneTypeMovie:
+		*s = SceneTypeMovie
+		return nil
+	case SceneTypeScene:
+		*s = SceneTypeScene
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/SceneTypeEnum
 type SceneTypeEnum string
 
@@ -8834,6 +8928,83 @@ func (s *SearchSiteOperationEnum) UnmarshalText(data []byte) error {
 	}
 }
 
+// Ref: #/components/schemas/SiteOrderEnum
+type SiteOrderEnum string
+
+const (
+	SiteOrderEnumASCNAME         SiteOrderEnum = "ASC_NAME"
+	SiteOrderEnumDESCNAME        SiteOrderEnum = "DESC_NAME"
+	SiteOrderEnumMOSTRELEVANT    SiteOrderEnum = "MOST_RELEVANT"
+	SiteOrderEnumRECENTLYCREATED SiteOrderEnum = "RECENTLY_CREATED"
+	SiteOrderEnumRECENTLYUPDATED SiteOrderEnum = "RECENTLY_UPDATED"
+	SiteOrderEnumREVERSECREATED  SiteOrderEnum = "REVERSE_CREATED"
+	SiteOrderEnumREVERSEUPDATED  SiteOrderEnum = "REVERSE_UPDATED"
+)
+
+// AllValues returns all SiteOrderEnum values.
+func (SiteOrderEnum) AllValues() []SiteOrderEnum {
+	return []SiteOrderEnum{
+		SiteOrderEnumASCNAME,
+		SiteOrderEnumDESCNAME,
+		SiteOrderEnumMOSTRELEVANT,
+		SiteOrderEnumRECENTLYCREATED,
+		SiteOrderEnumRECENTLYUPDATED,
+		SiteOrderEnumREVERSECREATED,
+		SiteOrderEnumREVERSEUPDATED,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SiteOrderEnum) MarshalText() ([]byte, error) {
+	switch s {
+	case SiteOrderEnumASCNAME:
+		return []byte(s), nil
+	case SiteOrderEnumDESCNAME:
+		return []byte(s), nil
+	case SiteOrderEnumMOSTRELEVANT:
+		return []byte(s), nil
+	case SiteOrderEnumRECENTLYCREATED:
+		return []byte(s), nil
+	case SiteOrderEnumRECENTLYUPDATED:
+		return []byte(s), nil
+	case SiteOrderEnumREVERSECREATED:
+		return []byte(s), nil
+	case SiteOrderEnumREVERSEUPDATED:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SiteOrderEnum) UnmarshalText(data []byte) error {
+	switch SiteOrderEnum(data) {
+	case SiteOrderEnumASCNAME:
+		*s = SiteOrderEnumASCNAME
+		return nil
+	case SiteOrderEnumDESCNAME:
+		*s = SiteOrderEnumDESCNAME
+		return nil
+	case SiteOrderEnumMOSTRELEVANT:
+		*s = SiteOrderEnumMOSTRELEVANT
+		return nil
+	case SiteOrderEnumRECENTLYCREATED:
+		*s = SiteOrderEnumRECENTLYCREATED
+		return nil
+	case SiteOrderEnumRECENTLYUPDATED:
+		*s = SiteOrderEnumRECENTLYUPDATED
+		return nil
+	case SiteOrderEnumREVERSECREATED:
+		*s = SiteOrderEnumREVERSECREATED
+		return nil
+	case SiteOrderEnumREVERSEUPDATED:
+		*s = SiteOrderEnumREVERSEUPDATED
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/SiteResource
 type SiteResource struct {
 	Description OptNilString  `json:"description"`
@@ -9112,7 +9283,7 @@ func (s *ToggleFavoritesType) UnmarshalText(data []byte) error {
 // Ref: #/components/schemas/UpsertHashObject
 type UpsertHashObject struct {
 	Duration OptNilInt    `json:"duration"`
-	Hash     OptString    `json:"hash"`
+	Hash     string       `json:"hash"`
 	SceneID  OptNilString `json:"scene_id"`
 	Type     jx.Raw       `json:"type"`
 	UserID   OptNilInt    `json:"user_id"`
@@ -9124,7 +9295,7 @@ func (s *UpsertHashObject) GetDuration() OptNilInt {
 }
 
 // GetHash returns the value of Hash.
-func (s *UpsertHashObject) GetHash() OptString {
+func (s *UpsertHashObject) GetHash() string {
 	return s.Hash
 }
 
@@ -9149,7 +9320,7 @@ func (s *UpsertHashObject) SetDuration(val OptNilInt) {
 }
 
 // SetHash sets the value of Hash.
-func (s *UpsertHashObject) SetHash(val OptString) {
+func (s *UpsertHashObject) SetHash(val string) {
 	s.Hash = val
 }
 

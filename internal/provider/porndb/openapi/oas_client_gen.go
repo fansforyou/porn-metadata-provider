@@ -53,7 +53,7 @@ type Invoker interface {
 	// Create Jav.
 	//
 	// POST /jav
-	CreateJav(ctx context.Context, request OptSceneDataObject) (CreateJavRes, error)
+	CreateJav(ctx context.Context, request OptSceneDataObject, params CreateJavParams) (CreateJavRes, error)
 	// CreateJavHash invokes createJavHash operation.
 	//
 	// Create Jav Hash.
@@ -65,7 +65,7 @@ type Invoker interface {
 	// Create Movies.
 	//
 	// POST /movies
-	CreateMovie(ctx context.Context, request OptSceneDataObject) (CreateMovieRes, error)
+	CreateMovie(ctx context.Context, request OptSceneDataObject, params CreateMovieParams) (CreateMovieRes, error)
 	// CreateMovieHash invokes createMovieHash operation.
 	//
 	// Create Movies Hash.
@@ -83,7 +83,7 @@ type Invoker interface {
 	// Create Scenes.
 	//
 	// POST /scenes
-	CreateScene(ctx context.Context, request OptSceneDataObject) (CreateSceneRes, error)
+	CreateScene(ctx context.Context, request OptSceneDataObject, params CreateSceneParams) (CreateSceneRes, error)
 	// CreateSceneHash invokes createSceneHash operation.
 	//
 	// Create Scenes Hash.
@@ -795,12 +795,12 @@ func (c *Client) sendCheckCollection(ctx context.Context, params CheckCollection
 // Create Jav.
 //
 // POST /jav
-func (c *Client) CreateJav(ctx context.Context, request OptSceneDataObject) (CreateJavRes, error) {
-	res, err := c.sendCreateJav(ctx, request)
+func (c *Client) CreateJav(ctx context.Context, request OptSceneDataObject, params CreateJavParams) (CreateJavRes, error) {
+	res, err := c.sendCreateJav(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendCreateJav(ctx context.Context, request OptSceneDataObject) (res CreateJavRes, err error) {
+func (c *Client) sendCreateJav(ctx context.Context, request OptSceneDataObject, params CreateJavParams) (res CreateJavRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("createJav"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -1046,12 +1046,12 @@ func (c *Client) sendCreateJavHash(ctx context.Context, request OptCreateJavHash
 // Create Movies.
 //
 // POST /movies
-func (c *Client) CreateMovie(ctx context.Context, request OptSceneDataObject) (CreateMovieRes, error) {
-	res, err := c.sendCreateMovie(ctx, request)
+func (c *Client) CreateMovie(ctx context.Context, request OptSceneDataObject, params CreateMovieParams) (CreateMovieRes, error) {
+	res, err := c.sendCreateMovie(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendCreateMovie(ctx context.Context, request OptSceneDataObject) (res CreateMovieRes, err error) {
+func (c *Client) sendCreateMovie(ctx context.Context, request OptSceneDataObject, params CreateMovieParams) (res CreateMovieRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("createMovie"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -1413,12 +1413,12 @@ func (c *Client) sendCreatePerformerSite(ctx context.Context, request OptPerform
 // Create Scenes.
 //
 // POST /scenes
-func (c *Client) CreateScene(ctx context.Context, request OptSceneDataObject) (CreateSceneRes, error) {
-	res, err := c.sendCreateScene(ctx, request)
+func (c *Client) CreateScene(ctx context.Context, request OptSceneDataObject, params CreateSceneParams) (CreateSceneRes, error) {
+	res, err := c.sendCreateScene(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendCreateScene(ctx context.Context, request OptSceneDataObject) (res CreateSceneRes, err error) {
+func (c *Client) sendCreateScene(ctx context.Context, request OptSceneDataObject, params CreateSceneParams) (res CreateSceneRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("createScene"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -2215,7 +2215,7 @@ func (c *Client) sendFindJavHash(ctx context.Context, params FindJavHashParams) 
 		}
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
-			if val, ok := params.Type.Get(); ok {
+			if val, ok := params.QueryType.Get(); ok {
 				return e.EncodeValue(conv.StringToString(string(val)))
 			}
 			return nil
@@ -6745,6 +6745,23 @@ func (c *Client) sendListSites(ctx context.Context, params ListSitesParams) (res
 		}
 	}
 	{
+		// Encode "orderBy" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "orderBy",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
 		// Encode "letter" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
 			Name:    "letter",
@@ -6755,6 +6772,91 @@ func (c *Client) sendListSites(ctx context.Context, params ListSitesParams) (res
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.Letter.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "network" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "network",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Network.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "network_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "network_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.NetworkID.Get(); ok {
+				return e.EncodeValue(conv.IntToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "parent" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "parent",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Parent.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "parent_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "parent_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ParentID.Get(); ok {
+				return e.EncodeValue(conv.IntToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "is_favourite" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "is_favourite",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IsFavourite.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {
