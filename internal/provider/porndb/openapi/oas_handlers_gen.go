@@ -727,6 +727,16 @@ func (s *Server) handleCreateJavRequest(args [0]string, argsEscaped bool, w http
 			return
 		}
 	}
+	params, err := decodeCreateJavParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
 
 	var rawBody []byte
 	request, rawBody, close, err := s.decodeCreateJavRequest(r)
@@ -754,13 +764,18 @@ func (s *Server) handleCreateJavRequest(args [0]string, argsEscaped bool, w http
 			OperationID:      "createJav",
 			Body:             request,
 			RawBody:          rawBody,
-			Params:           middleware.Parameters{},
-			Raw:              r,
+			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+			},
+			Raw: r,
 		}
 
 		type (
 			Request  = OptSceneDataObject
-			Params   = struct{}
+			Params   = CreateJavParams
 			Response = CreateJavRes
 		)
 		response, err = middleware.HookMiddleware[
@@ -770,14 +785,14 @@ func (s *Server) handleCreateJavRequest(args [0]string, argsEscaped bool, w http
 		](
 			m,
 			mreq,
-			nil,
+			unpackCreateJavParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.CreateJav(ctx, request)
+				response, err = s.h.CreateJav(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.CreateJav(ctx, request)
+		response, err = s.h.CreateJav(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -953,6 +968,10 @@ func (s *Server) handleCreateJavHashRequest(args [1]string, argsEscaped bool, w 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -1116,6 +1135,16 @@ func (s *Server) handleCreateMovieRequest(args [0]string, argsEscaped bool, w ht
 			return
 		}
 	}
+	params, err := decodeCreateMovieParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
 
 	var rawBody []byte
 	request, rawBody, close, err := s.decodeCreateMovieRequest(r)
@@ -1143,13 +1172,18 @@ func (s *Server) handleCreateMovieRequest(args [0]string, argsEscaped bool, w ht
 			OperationID:      "createMovie",
 			Body:             request,
 			RawBody:          rawBody,
-			Params:           middleware.Parameters{},
-			Raw:              r,
+			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+			},
+			Raw: r,
 		}
 
 		type (
 			Request  = OptSceneDataObject
-			Params   = struct{}
+			Params   = CreateMovieParams
 			Response = CreateMovieRes
 		)
 		response, err = middleware.HookMiddleware[
@@ -1159,14 +1193,14 @@ func (s *Server) handleCreateMovieRequest(args [0]string, argsEscaped bool, w ht
 		](
 			m,
 			mreq,
-			nil,
+			unpackCreateMovieParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.CreateMovie(ctx, request)
+				response, err = s.h.CreateMovie(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.CreateMovie(ctx, request)
+		response, err = s.h.CreateMovie(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -1341,6 +1375,10 @@ func (s *Server) handleCreateMovieHashRequest(args [1]string, argsEscaped bool, 
 			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -1692,6 +1730,16 @@ func (s *Server) handleCreateSceneRequest(args [0]string, argsEscaped bool, w ht
 			return
 		}
 	}
+	params, err := decodeCreateSceneParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
 
 	var rawBody []byte
 	request, rawBody, close, err := s.decodeCreateSceneRequest(r)
@@ -1719,13 +1767,18 @@ func (s *Server) handleCreateSceneRequest(args [0]string, argsEscaped bool, w ht
 			OperationID:      "createScene",
 			Body:             request,
 			RawBody:          rawBody,
-			Params:           middleware.Parameters{},
-			Raw:              r,
+			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+			},
+			Raw: r,
 		}
 
 		type (
 			Request  = OptSceneDataObject
-			Params   = struct{}
+			Params   = CreateSceneParams
 			Response = CreateSceneRes
 		)
 		response, err = middleware.HookMiddleware[
@@ -1735,14 +1788,14 @@ func (s *Server) handleCreateSceneRequest(args [0]string, argsEscaped bool, w ht
 		](
 			m,
 			mreq,
-			nil,
+			unpackCreateSceneParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.CreateScene(ctx, request)
+				response, err = s.h.CreateScene(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.CreateScene(ctx, request)
+		response, err = s.h.CreateScene(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -1917,6 +1970,10 @@ func (s *Server) handleCreateSceneHashRequest(args [1]string, argsEscaped bool, 
 			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -2686,13 +2743,17 @@ func (s *Server) handleFindJavHashRequest(args [1]string, argsEscaped bool, w ht
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "hash",
 					In:   "path",
 				}: params.Hash,
 				{
 					Name: "type",
 					In:   "query",
-				}: params.Type,
+				}: params.QueryType,
 			},
 			Raw: r,
 		}
@@ -2876,6 +2937,10 @@ func (s *Server) handleFindMovieHashRequest(args [1]string, argsEscaped bool, w 
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "hash",
 					In:   "path",
@@ -3068,6 +3133,10 @@ func (s *Server) handleFindSceneHashRequest(args [1]string, argsEscaped bool, w 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "hash",
 					In:   "path",
 				}: params.Hash,
@@ -3258,6 +3327,10 @@ func (s *Server) handleGetJavRequest(args [1]string, argsEscaped bool, w http.Re
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -3450,6 +3523,10 @@ func (s *Server) handleGetJavSimilarRequest(args [1]string, argsEscaped bool, w 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -3637,6 +3714,10 @@ func (s *Server) handleGetJavSimilarByIDsRequest(args [0]string, argsEscaped boo
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "ids",
 					In:   "query",
 				}: params.Ids,
@@ -3823,6 +3904,10 @@ func (s *Server) handleGetMovieRequest(args [1]string, argsEscaped bool, w http.
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -4015,6 +4100,10 @@ func (s *Server) handleGetMoviesSimilarRequest(args [1]string, argsEscaped bool,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -4201,6 +4290,10 @@ func (s *Server) handleGetMoviesSimilarByIDsRequest(args [0]string, argsEscaped 
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "ids",
 					In:   "query",
@@ -4576,6 +4669,10 @@ func (s *Server) handleGetPerformerJavRequest(args [1]string, argsEscaped bool, 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -4771,6 +4868,10 @@ func (s *Server) handleGetPerformerMoviesRequest(args [1]string, argsEscaped boo
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -4965,6 +5066,10 @@ func (s *Server) handleGetPerformerScenesRequest(args [1]string, argsEscaped boo
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -5913,6 +6018,10 @@ func (s *Server) handleGetSceneRequest(args [1]string, argsEscaped bool, w http.
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -6104,6 +6213,10 @@ func (s *Server) handleGetScenesSimilarRequest(args [1]string, argsEscaped bool,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -6291,6 +6404,10 @@ func (s *Server) handleGetScenesSimilarByIDsRequest(args [0]string, argsEscaped 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "ids",
 					In:   "query",
 				}: params.Ids,
@@ -6477,6 +6594,10 @@ func (s *Server) handleGetSiteJavRequest(args [1]string, argsEscaped bool, w htt
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -6673,6 +6794,10 @@ func (s *Server) handleGetSiteMoviesRequest(args [1]string, argsEscaped bool, w 
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "identifier",
 					In:   "path",
 				}: params.Identifier,
@@ -6867,6 +6992,10 @@ func (s *Server) handleGetSiteScenesRequest(args [1]string, argsEscaped bool, w 
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "identifier",
 					In:   "path",
@@ -7959,9 +8088,33 @@ func (s *Server) handleListSitesRequest(args [0]string, argsEscaped bool, w http
 					In:   "query",
 				}: params.Q,
 				{
+					Name: "orderBy",
+					In:   "query",
+				}: params.OrderBy,
+				{
 					Name: "letter",
 					In:   "query",
 				}: params.Letter,
+				{
+					Name: "network",
+					In:   "query",
+				}: params.Network,
+				{
+					Name: "network_id",
+					In:   "query",
+				}: params.NetworkID,
+				{
+					Name: "parent",
+					In:   "query",
+				}: params.Parent,
+				{
+					Name: "parent_id",
+					In:   "query",
+				}: params.ParentID,
+				{
+					Name: "is_favourite",
+					In:   "query",
+				}: params.IsFavourite,
 				{
 					Name: "page",
 					In:   "query",
@@ -8689,6 +8842,10 @@ func (s *Server) handleSearchJavRequest(args [0]string, argsEscaped bool, w http
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "category_id",
 					In:   "query",
 				}: params.CategoryID,
@@ -9000,6 +9157,10 @@ func (s *Server) handleSearchMoviesRequest(args [0]string, argsEscaped bool, w h
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
+				{
 					Name: "category_id",
 					In:   "query",
 				}: params.CategoryID,
@@ -9310,6 +9471,10 @@ func (s *Server) handleSearchScenesRequest(args [0]string, argsEscaped bool, w h
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
+				{
+					Name: "type",
+					In:   "path",
+				}: params.PathType,
 				{
 					Name: "category_id",
 					In:   "query",

@@ -50,7 +50,7 @@ verify-generated: fix-spec
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
 	cp $(FIXED_SPEC) "$$tmp/spec.json"; \
 	go tool ogen -package openapi -target "$$tmp/out" "$$tmp/spec.json"; \
-	diff -ru $(GEN_DIR) "$$tmp/out" \
+	diff -ru --exclude=cache $(GEN_DIR) "$$tmp/out" \
 		|| (echo "generated code is out of date; run 'make regenerate'" >&2; exit 1)
 
 run:

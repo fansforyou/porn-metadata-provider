@@ -3,11 +3,14 @@
 package openapi
 
 import (
+	"math/bits"
+	"strconv"
 	"time"
 
 	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
 	"github.com/ogen-go/ogen/json"
+	"github.com/ogen-go/ogen/validate"
 )
 
 // Encode implements json.Marshaler.
@@ -545,16 +548,12 @@ func (s *ChildSceneDataObject) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *ChildSceneDataObject) encodeFields(e *jx.Encoder) {
 	{
-		if s.ExternalID.Set {
-			e.FieldStart("external_id")
-			s.ExternalID.Encode(e)
-		}
+		e.FieldStart("external_id")
+		e.Str(s.ExternalID)
 	}
 	{
-		if s.Site.Set {
-			e.FieldStart("site")
-			s.Site.Encode(e)
-		}
+		e.FieldStart("site")
+		e.Str(s.Site)
 	}
 }
 
@@ -568,13 +567,16 @@ func (s *ChildSceneDataObject) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ChildSceneDataObject to nil")
 	}
+	var requiredBitSet [1]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
 		case "external_id":
+			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				s.ExternalID.Reset()
-				if err := s.ExternalID.Decode(d); err != nil {
+				v, err := d.Str()
+				s.ExternalID = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -582,9 +584,11 @@ func (s *ChildSceneDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"external_id\"")
 			}
 		case "site":
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				s.Site.Reset()
-				if err := s.Site.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Site = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -597,6 +601,38 @@ func (s *ChildSceneDataObject) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode ChildSceneDataObject")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfChildSceneDataObject) {
+					name = jsonFieldsNameOfChildSceneDataObject[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -3761,16 +3797,12 @@ func (s *MarkerDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Name.Set {
-			e.FieldStart("name")
-			s.Name.Encode(e)
-		}
+		e.FieldStart("name")
+		e.Str(s.Name)
 	}
 	{
-		if s.Start.Set {
-			e.FieldStart("start")
-			s.Start.Encode(e)
-		}
+		e.FieldStart("start")
+		e.Str(s.Start)
 	}
 }
 
@@ -3785,6 +3817,7 @@ func (s *MarkerDataObject) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MarkerDataObject to nil")
 	}
+	var requiredBitSet [1]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -3799,9 +3832,11 @@ func (s *MarkerDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"end\"")
 			}
 		case "name":
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				s.Name.Reset()
-				if err := s.Name.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -3809,9 +3844,11 @@ func (s *MarkerDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		case "start":
+			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				s.Start.Reset()
-				if err := s.Start.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Start = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -3824,6 +3861,38 @@ func (s *MarkerDataObject) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode MarkerDataObject")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000110,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMarkerDataObject) {
+					name = jsonFieldsNameOfMarkerDataObject[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -5639,16 +5708,12 @@ func (s *PerformerDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Name.Set {
-			e.FieldStart("name")
-			s.Name.Encode(e)
-		}
+		e.FieldStart("name")
+		e.Str(s.Name)
 	}
 	{
-		if s.Site.Set {
-			e.FieldStart("site")
-			s.Site.Encode(e)
-		}
+		e.FieldStart("site")
+		e.Str(s.Site)
 	}
 	{
 		if s.URL.Set {
@@ -5674,6 +5739,8 @@ func (s *PerformerDataObject) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PerformerDataObject to nil")
 	}
+	var requiredBitSet [1]uint8
+	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -5737,9 +5804,11 @@ func (s *PerformerDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"image_blob\"")
 			}
 		case "name":
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
-				s.Name.Reset()
-				if err := s.Name.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -5747,9 +5816,11 @@ func (s *PerformerDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		case "site":
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
-				s.Site.Reset()
-				if err := s.Site.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Site = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -5772,6 +5843,38 @@ func (s *PerformerDataObject) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode PerformerDataObject")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b01100000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPerformerDataObject) {
+					name = jsonFieldsNameOfPerformerDataObject[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -7559,10 +7662,8 @@ func (s *SceneDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.ExternalID.Set {
-			e.FieldStart("external_id")
-			s.ExternalID.Encode(e)
-		}
+		e.FieldStart("external_id")
+		e.Str(s.ExternalID)
 	}
 	{
 		if s.ForceFields != nil {
@@ -7679,10 +7780,8 @@ func (s *SceneDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Site.Set {
-			e.FieldStart("site")
-			s.Site.Encode(e)
-		}
+		e.FieldStart("site")
+		e.Str(s.Site)
 	}
 	{
 		if s.Sku.Set {
@@ -7703,10 +7802,8 @@ func (s *SceneDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Title.Set {
-			e.FieldStart("title")
-			s.Title.Encode(e)
-		}
+		e.FieldStart("title")
+		e.Str(s.Title)
 	}
 	{
 		if s.Trailer.Set {
@@ -7715,10 +7812,8 @@ func (s *SceneDataObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Type.Set {
-			e.FieldStart("type")
-			s.Type.Encode(e)
-		}
+		e.FieldStart("type")
+		s.Type.Encode(e)
 	}
 	{
 		if s.URL.Set {
@@ -7766,6 +7861,7 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SceneDataObject to nil")
 	}
+	var requiredBitSet [4]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -7830,9 +7926,11 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"duration\"")
 			}
 		case "external_id":
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
-				s.ExternalID.Reset()
-				if err := s.ExternalID.Decode(d); err != nil {
+				v, err := d.Str()
+				s.ExternalID = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -8034,9 +8132,11 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"scenes\"")
 			}
 		case "site":
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
-				s.Site.Reset()
-				if err := s.Site.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Site = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -8074,9 +8174,11 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tags\"")
 			}
 		case "title":
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
-				s.Title.Reset()
-				if err := s.Title.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Title = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -8094,8 +8196,8 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"trailer\"")
 			}
 		case "type":
+			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
-				s.Type.Reset()
 				if err := s.Type.Decode(d); err != nil {
 					return err
 				}
@@ -8119,6 +8221,41 @@ func (s *SceneDataObject) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode SceneDataObject")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [4]uint8{
+		0b01000000,
+		0b00000000,
+		0b01000000,
+		0b00010100,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSceneDataObject) {
+					name = jsonFieldsNameOfSceneDataObject[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -8165,16 +8302,12 @@ func (s *SceneHashBasicResponse) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Hash.Set {
-			e.FieldStart("hash")
-			s.Hash.Encode(e)
-		}
+		e.FieldStart("hash")
+		e.Str(s.Hash)
 	}
 	{
-		if s.SceneID.Set {
-			e.FieldStart("scene_id")
-			s.SceneID.Encode(e)
-		}
+		e.FieldStart("scene_id")
+		e.Int(s.SceneID)
 	}
 	{
 		if s.Submissions.Set {
@@ -8223,6 +8356,8 @@ func (s *SceneHashBasicResponse) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SceneHashBasicResponse to nil")
 	}
+	var requiredBitSet [2]uint8
+	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -8257,9 +8392,11 @@ func (s *SceneHashBasicResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"duration\"")
 			}
 		case "hash":
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				s.Hash.Reset()
-				if err := s.Hash.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Hash = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -8267,9 +8404,11 @@ func (s *SceneHashBasicResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"hash\"")
 			}
 		case "scene_id":
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
-				s.SceneID.Reset()
-				if err := s.SceneID.Decode(d); err != nil {
+				v, err := d.Int()
+				s.SceneID = int(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -8287,6 +8426,7 @@ func (s *SceneHashBasicResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"submissions\"")
 			}
 		case "type":
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				v, err := d.RawAppend(nil)
 				s.Type = jx.Raw(v)
@@ -8332,6 +8472,39 @@ func (s *SceneHashBasicResponse) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode SceneHashBasicResponse")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b01011000,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSceneHashBasicResponse) {
+					name = jsonFieldsNameOfSceneHashBasicResponse[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -10302,10 +10475,8 @@ func (s *UpsertHashObject) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Hash.Set {
-			e.FieldStart("hash")
-			s.Hash.Encode(e)
-		}
+		e.FieldStart("hash")
+		e.Str(s.Hash)
 	}
 	{
 		if s.SceneID.Set {
@@ -10340,6 +10511,7 @@ func (s *UpsertHashObject) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode UpsertHashObject to nil")
 	}
+	var requiredBitSet [1]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -10354,9 +10526,11 @@ func (s *UpsertHashObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"duration\"")
 			}
 		case "hash":
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				s.Hash.Reset()
-				if err := s.Hash.Decode(d); err != nil {
+				v, err := d.Str()
+				s.Hash = string(v)
+				if err != nil {
 					return err
 				}
 				return nil
@@ -10374,6 +10548,7 @@ func (s *UpsertHashObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"scene_id\"")
 			}
 		case "type":
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.RawAppend(nil)
 				s.Type = jx.Raw(v)
@@ -10400,6 +10575,38 @@ func (s *UpsertHashObject) Decode(d *jx.Decoder) error {
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode UpsertHashObject")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001010,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfUpsertHashObject) {
+					name = jsonFieldsNameOfUpsertHashObject[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
 	}
 
 	return nil

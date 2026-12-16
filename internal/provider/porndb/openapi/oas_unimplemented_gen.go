@@ -46,7 +46,7 @@ func (UnimplementedHandler) CheckCollection(ctx context.Context, params CheckCol
 // Create Jav.
 //
 // POST /jav
-func (UnimplementedHandler) CreateJav(ctx context.Context, req OptSceneDataObject) (r CreateJavRes, _ error) {
+func (UnimplementedHandler) CreateJav(ctx context.Context, req OptSceneDataObject, params CreateJavParams) (r CreateJavRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -64,7 +64,7 @@ func (UnimplementedHandler) CreateJavHash(ctx context.Context, req OptCreateJavH
 // Create Movies.
 //
 // POST /movies
-func (UnimplementedHandler) CreateMovie(ctx context.Context, req OptSceneDataObject) (r CreateMovieRes, _ error) {
+func (UnimplementedHandler) CreateMovie(ctx context.Context, req OptSceneDataObject, params CreateMovieParams) (r CreateMovieRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -91,7 +91,7 @@ func (UnimplementedHandler) CreatePerformerSite(ctx context.Context, req OptPerf
 // Create Scenes.
 //
 // POST /scenes
-func (UnimplementedHandler) CreateScene(ctx context.Context, req OptSceneDataObject) (r CreateSceneRes, _ error) {
+func (UnimplementedHandler) CreateScene(ctx context.Context, req OptSceneDataObject, params CreateSceneParams) (r CreateSceneRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
