@@ -268,7 +268,7 @@ func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResour
 
 func (s *Source) resolvePerformerForScene(ctx context.Context, index int, p openapi.PerformerResource) (scene.Performer, bool) {
 	perf, ok, err := s.performerResolver.ResolvePerformer(ctx, p)
-		if err != nil {
+	if err != nil {
 		// A resolution error drops just this performer.
 		s.logger.Error("porndb: error resolving performer; dropping performer",
 			"index", index, "name", optStr(p.Name), "err", err)
