@@ -238,8 +238,6 @@ func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResour
 		wg.Add(1)
 		go func(i int, p openapi.PerformerResource) {
 			defer wg.Done()
-			// A panic in one performer's mapping must not crash the service;
-			// recover, log it, and drop just that performer.
 			defer func() {
 				if r := recover(); r != nil {
 					s.logger.Error("porndb: recovered panic while mapping performer; dropping performer",
@@ -252,38 +250,7 @@ func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResour
 				}
 			}()
 
-			perf, ok, err := s.performerResolver.ResolvePerformer(ctx, p)
-			if err != nil {
-				// A resolution error drops just this performer.
-				s.logger.Error("porndb: error resolving performer; dropping performer",
-					"index", i, "name", optStr(p.Name), "err", err)
-				results[i] = mappedPerformer{}
-
-				return
-			}
-			if ok && !hasAnyPerformerPicture(perf) {
-				name := strings.TrimSpace(optStr(p.Name))
-				if name == "" {
-					name = strings.TrimSpace(optStr(p.FullName))
-				}
-				slug := strings.TrimSpace(optStr(p.Slug))
-				if slug != "" && !strings.EqualFold(slug, name) {
-					s.logger.Debug("porndb: performer has no picture after name lookup; retrying with slug",
-						"name", name, "slug", slug)
-					p2 := p
-					p2.Name = openapi.NewOptString(slug)
-					p2.FullName = openapi.OptString{}
-					// Force the slug to be the lookup identifier for this retry.
-					p2.ID = openapi.OptString{}
-					p2.Slug = openapi.NewOptString(slug)
-					p2.NumericID = openapi.OptInt{}
-					if perf2, ok2, err2 := s.performerResolver.ResolvePerformer(ctx, p2); err2 == nil && ok2 && hasAnyPerformerPicture(perf2) {
-						perf.ImageURL = perf2.ImageURL
-						perf.ThumbnailURL = perf2.ThumbnailURL
-						perf.FaceURL = perf2.FaceURL
-					}
-				}
-			}
+			perf, ok := s.resolvePerformerForScene(ctx, i, p)
 			results[i] = mappedPerformer{perf: perf, ok: ok}
 		}(i, p)
 	}
@@ -297,6 +264,55 @@ func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResour
 	}
 
 	return out
+}
+
+func (s *Source) resolvePerformerForScene(ctx context.Context, index int, p openapi.PerformerResource) (scene.Performer, bool) {
+	perf, ok, err := s.performerResolver.ResolvePerformer(ctx, p)
+		if err != nil {
+		// A resolution error drops just this performer.
+		s.logger.Error("porndb: error resolving performer; dropping performer",
+			"index", index, "name", optStr(p.Name), "err", err)
+
+		return scene.Performer{}, false
+	}
+	if !ok || hasAnyPerformerPicture(perf) {
+		return perf, ok
+	}
+
+	s.fillMissingPerformerPictureFromSlug(ctx, p, &perf)
+
+	return perf, true
+}
+
+func (s *Source) fillMissingPerformerPictureFromSlug(ctx context.Context, p openapi.PerformerResource, perf *scene.Performer) {
+	name := strings.TrimSpace(optStr(p.Name))
+	if name == "" {
+		name = strings.TrimSpace(optStr(p.FullName))
+	}
+	slug := strings.TrimSpace(optStr(p.Slug))
+	if slug == "" || strings.EqualFold(slug, name) {
+		return
+	}
+
+	s.logger.Debug("porndb: performer has no picture after name lookup; retrying with slug",
+		"name", name, "slug", slug)
+
+	p2 := p
+	p2.Name = openapi.NewOptString(slug)
+	p2.FullName = openapi.OptString{}
+	// Force the slug to be the lookup identifier for this retry.
+	p2.ID = openapi.OptString{}
+	p2.Slug = openapi.NewOptString(slug)
+	p2.NumericID = openapi.OptInt{}
+
+	perf2, ok2, err2 := s.performerResolver.ResolvePerformer(ctx, p2)
+	if err2 != nil || !ok2 || !hasAnyPerformerPicture(perf2) {
+		return
+	}
+
+	perf.ImageURL = perf2.ImageURL
+	perf.ThumbnailURL = perf2.ThumbnailURL
+	perf.FaceURL = perf2.FaceURL
 }
 
 func mapTagNames(in []openapi.TagResource) []string {
