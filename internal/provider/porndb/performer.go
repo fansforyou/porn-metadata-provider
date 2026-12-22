@@ -116,18 +116,36 @@ func (l openAPIPerformerLookup) getPerformerBySiteMatch(ctx context.Context, ide
 		return openapi.PerformerResource{}, false, nil
 	}
 
-	for _, performer := range res.Data {
+	var match *openapi.PerformerResource
+	for i := range res.Data {
+		performer := res.Data[i]
 		if !hasMatchingSitePerformer(performer.SitePerformers.Value, name) {
 			continue
 		}
+		if match != nil {
+			l.logger.Debug("porndb: per-site performer match is ambiguous; keeping no match",
+				"name", name,
+				"first_canonical", optStr(match.Name),
+				"first_slug", optStr(match.Slug),
+				"second_canonical", optStr(performer.Name),
+				"second_slug", optStr(performer.Slug),
+			)
 
-		l.logger.Debug("porndb: per-site performer match resolved canonical performer",
-			"name", name, "canonical", optStr(performer.Name), "slug", optStr(performer.Slug))
+			return openapi.PerformerResource{}, false, nil
+		}
 
-		return performer, true, nil
+		p := performer
+		match = &p
 	}
 
-	return openapi.PerformerResource{}, false, nil
+	if match == nil {
+		return openapi.PerformerResource{}, false, nil
+	}
+
+	l.logger.Debug("porndb: per-site performer match resolved canonical performer",
+		"name", name, "canonical", optStr(match.Name), "slug", optStr(match.Slug))
+
+	return *match, true, nil
 }
 
 func hasMatchingSitePerformer(sitePerformers []openapi.PerformerSiteResource, query string) bool {

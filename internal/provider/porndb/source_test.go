@@ -444,6 +444,67 @@ var _ = Describe("performer picture fallback", func() {
 		Expect(rec.snapshot()).To(ContainElement("/performers/silvia-saige"))
 	})
 
+	It("retries performer picture lookup by slug when name-based lookup cannot provide a picture", func() {
+		var rec pathRecorder
+		src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
+			rec.add(r.URL.Path)
+			switch r.URL.Path {
+			case "/scenes":
+				writeJSON(w, sceneWithPerformerJSON(`{"id":"p1","slug":"red-fox","name":"Michelle","face":null,"image":null,"thumbnail":null}`))
+			case "/performers/p1":
+				w.WriteHeader(http.StatusNotFound)
+			case "/performers/red-fox":
+				writeJSON(w, `{"data":{"id":"p-red-fox","slug":"red-fox","name":"Red Fox","face":"https://img/red-fox-face.jpg","thumbnail":"https://img/red-fox-thumb.jpg"}}`)
+			case "/performers":
+				writeJSON(w, `{"data":[]}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		res, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "x"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Scenes).To(HaveLen(1))
+		Expect(res.Scenes[0].Performers).To(HaveLen(1))
+
+		perf := res.Scenes[0].Performers[0]
+		Expect(perf.Name).To(Equal("Michelle"))
+		Expect(perf.FaceURL).NotTo(BeNil())
+		Expect(perf.FaceURL.String()).To(Equal("https://img/red-fox-face.jpg"))
+		Expect(perf.ThumbnailURL).NotTo(BeNil())
+		Expect(perf.ThumbnailURL.String()).To(Equal("https://img/red-fox-thumb.jpg"))
+
+		Expect(rec.snapshot()).To(ContainElement("/performers/p1"))
+		Expect(rec.snapshot()).To(ContainElement("/performers/red-fox"))
+	})
+
+	It("does not retry by slug when the slug matches the performer name", func() {
+		var rec pathRecorder
+		src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
+			rec.add(r.URL.Path)
+			switch r.URL.Path {
+			case "/scenes":
+				writeJSON(w, sceneWithPerformerJSON(`{"id":"p1","slug":"Michelle","name":"Michelle","face":null,"image":null,"thumbnail":null}`))
+			case "/performers/p1", "/performers/Michelle":
+				w.WriteHeader(http.StatusNotFound)
+			case "/performers":
+				writeJSON(w, `{"data":[]}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		res, _, err := src.SearchScenes(context.Background(), scene.SearchQuery{Title: "x"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Scenes[0].Performers).To(HaveLen(1))
+		Expect(res.Scenes[0].Performers[0].FaceURL).To(BeNil())
+		Expect(res.Scenes[0].Performers[0].ImageURL).To(BeNil())
+		Expect(res.Scenes[0].Performers[0].ThumbnailURL).To(BeNil())
+		// id and slug are tried as normal identifier candidates; no extra slug-only retry.
+		Expect(rec.countPrefix("/performers/p1")).To(Equal(1))
+		Expect(rec.countPrefix("/performers/Michelle")).To(Equal(1))
+	})
+
 	It("does not perform a lookup when the scene already has a usable picture", func() {
 		var rec pathRecorder
 		src := newMockPornDB(func(w http.ResponseWriter, r *http.Request) {
