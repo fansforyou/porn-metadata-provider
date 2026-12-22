@@ -220,6 +220,10 @@ func mapSite(s openapi.SiteResource) *scene.Site {
 	return &scene.Site{Name: optStr(s.Name)}
 }
 
+func hasAnyPerformerPicture(p scene.Performer) bool {
+	return p.ImageURL != nil || p.ThumbnailURL != nil || p.FaceURL != nil
+}
+
 func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResource) []scene.Performer {
 	// Performer picture lookups are independent; run them concurrently while
 	// preserving the original performer order.
@@ -256,6 +260,29 @@ func (s *Source) mapPerformers(ctx context.Context, in []openapi.PerformerResour
 				results[i] = mappedPerformer{}
 
 				return
+			}
+			if ok && !hasAnyPerformerPicture(perf) {
+				name := strings.TrimSpace(optStr(p.Name))
+				if name == "" {
+					name = strings.TrimSpace(optStr(p.FullName))
+				}
+				slug := strings.TrimSpace(optStr(p.Slug))
+				if slug != "" && !strings.EqualFold(slug, name) {
+					s.logger.Debug("porndb: performer has no picture after name lookup; retrying with slug",
+						"name", name, "slug", slug)
+					p2 := p
+					p2.Name = openapi.NewOptString(slug)
+					p2.FullName = openapi.OptString{}
+					// Force the slug to be the lookup identifier for this retry.
+					p2.ID = openapi.OptString{}
+					p2.Slug = openapi.NewOptString(slug)
+					p2.NumericID = openapi.OptInt{}
+					if perf2, ok2, err2 := s.performerResolver.ResolvePerformer(ctx, p2); err2 == nil && ok2 && hasAnyPerformerPicture(perf2) {
+						perf.ImageURL = perf2.ImageURL
+						perf.ThumbnailURL = perf2.ThumbnailURL
+						perf.FaceURL = perf2.FaceURL
+					}
+				}
 			}
 			results[i] = mappedPerformer{perf: perf, ok: ok}
 		}(i, p)

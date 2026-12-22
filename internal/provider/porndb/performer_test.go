@@ -299,4 +299,18 @@ var _ = Describe("PornDB per-site performer matching", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(found).To(BeFalse())
 	})
+
+	It("does not guess when multiple performers share the same site performer name", func() {
+		client := &performerSiteMatchClient{
+			performers: []openapi.PerformerResource{
+				performerWithSitePerformers("michelle-1", sitePerformerNamed("Michelle")),
+				performerWithSitePerformers("red-fox", sitePerformerNamed("Michelle")),
+			},
+		}
+		lookup := NewOpenAPIPerformerLookup(client, testLogger())
+
+		_, found, err := lookup.GetPerformer(context.Background(), "Michelle")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeFalse())
+	})
 })
