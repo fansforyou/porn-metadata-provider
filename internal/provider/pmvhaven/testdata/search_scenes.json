@@ -1,0 +1,16 @@
+{
+	"success": true,
+	"videos": [{
+		"_id": "668fd90390c393c83960a0ae",
+		"title": "A PMV",
+		"description": "desc",
+		"uploadDate": "2024-07-11T13:07:15.000Z",
+		"durationSeconds": 2346,
+		"uploaderUsername": "Creator",
+		"uploaderAvatarUrl": "https://example.test/avatar.webp",
+		"tags": ["Binaural", "Story"],
+		"starsTags": ["Performer"],
+		"thumbnailUrl": "https://example.test/thumb.webp"
+	}],
+	"pagination": {"page": 1, "limit": 20, "total": 33}
+}

@@ -1,0 +1,19 @@
+{
+	"success": true,
+	"data": {
+		"_id": "668fd90390c393c83960a0ae",
+		"title": "A PMV",
+		"description": "desc",
+		"uploadDate": "2024-07-11T13:07:15.000Z",
+		"durationSeconds": 2346,
+		"uploaderUsername": "PMVArchive",
+		"uploaderAvatarUrl": "https://example.test/avatar.webp",
+		"tags": ["Binaural", "Story"],
+		"starsTags": ["Performer"],
+		"thumbnailUrl": "https://example.test/thumb.webp",
+		"creator": [
+		  "Creator 1",
+			"Creator 2"
+		]
+	}
+}

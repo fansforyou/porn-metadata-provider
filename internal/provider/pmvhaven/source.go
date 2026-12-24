@@ -29,7 +29,8 @@ const (
 	// APIPath is appended to DefaultBaseURL.
 	APIPath = "/api/videos"
 	// maxResponseBytes bounds response parsing.
-	maxResponseBytes = 16 << 20
+	maxResponseBytes   = 16 << 20
+	uploaderPMVArchive = "PMVArchive"
 )
 
 var idPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
@@ -308,10 +309,20 @@ func (s *Source) mapVideo(ctx context.Context, v video) scene.Scene {
 	}
 	if uploader := strings.TrimSpace(v.UploaderUsername); uploader != "" {
 		sc.Site = &scene.Site{Name: uploader}
-		sc.Directors = append(sc.Directors, scene.Person{
-			Name:    uploader,
-			FaceURL: pmpurl.URLPtr(v.UploaderAvatarURL),
-		})
+		if uploader == uploaderPMVArchive {
+			directors := make([]scene.Person, len(v.Creator))
+			for creatorIndex, creator := range v.Creator {
+				directors[creatorIndex] = scene.Person{
+					Name: creator,
+				}
+			}
+			sc.Directors = directors
+		} else {
+			sc.Directors = append(sc.Directors, scene.Person{
+				Name:    uploader,
+				FaceURL: pmpurl.URLPtr(v.UploaderAvatarURL),
+			})
+		}
 	}
 	if date, ok := parseTime(v.UploadDate); ok {
 		sc.Date = &date
@@ -501,4 +512,5 @@ type video struct {
 	Tags              []string `json:"tags"`
 	StarsTags         []string `json:"starsTags"`
 	ThumbnailURL      string   `json:"thumbnailUrl"`
+	Creator           []string `json:"creator"`
 }
